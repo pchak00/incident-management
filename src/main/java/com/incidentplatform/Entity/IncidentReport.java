@@ -46,7 +46,7 @@ public class IncidentReport {
     protected IncidentReport() {
     }
 
-    public IncidentReport(Incident createdFrom, Engineer createdBy, String report) {
+    IncidentReport(Incident createdFrom, Engineer createdBy, String report) {
         checkArgument(createdFrom != null, "Incident cannot be null");
         checkArgument(createdBy != null, "Report author cannot be null");
         String validReport = requireNonBlank(report, "Report content");

@@ -128,10 +128,46 @@ class IncidentTest {
         incident.acknowledgeIncident(engineer);
         incident.assignEngineer(engineer);
         incident.resolve(engineer);
-        incident.recordServiceRecovery();
+        assertThrows(IllegalStateException.class, incident::recordServiceRecovery);
 
         assertEventTypes(
                 incident,
+                IncidentEventType.CREATED,
+                IncidentEventType.SERVICE_RECOVERED,
+                IncidentEventType.ACKNOWLEDGED,
+                IncidentEventType.LEAD_ASSIGNED,
+                IncidentEventType.RESOLVED
+        );
+    }
+
+    @Test
+    void rejectsMonitoringEventsAfterResolutionRegardlessOfPreviousHealthEvents() {
+        Incident incidentWithoutHealthEvents = incident();
+        Engineer engineer = engineer("Sarah", "sarah@example.com");
+        incidentWithoutHealthEvents.acknowledgeIncident(engineer);
+        incidentWithoutHealthEvents.assignEngineer(engineer);
+        incidentWithoutHealthEvents.resolve(engineer);
+
+        assertThrows(IllegalStateException.class, incidentWithoutHealthEvents::recordServiceRecovery);
+        assertThrows(IllegalStateException.class, incidentWithoutHealthEvents::recordServiceOutage);
+        assertEventTypes(
+                incidentWithoutHealthEvents,
+                IncidentEventType.CREATED,
+                IncidentEventType.ACKNOWLEDGED,
+                IncidentEventType.LEAD_ASSIGNED,
+                IncidentEventType.RESOLVED
+        );
+
+        Incident incidentWithRecovery = incident();
+        incidentWithRecovery.recordServiceRecovery();
+        incidentWithRecovery.acknowledgeIncident(engineer);
+        incidentWithRecovery.assignEngineer(engineer);
+        incidentWithRecovery.resolve(engineer);
+
+        assertThrows(IllegalStateException.class, incidentWithRecovery::recordServiceRecovery);
+        assertThrows(IllegalStateException.class, incidentWithRecovery::recordServiceOutage);
+        assertEventTypes(
+                incidentWithRecovery,
                 IncidentEventType.CREATED,
                 IncidentEventType.SERVICE_RECOVERED,
                 IncidentEventType.ACKNOWLEDGED,
@@ -190,20 +226,32 @@ class IncidentTest {
     }
 
     @Test
-    void acceptsOnlyOneReportBelongingToTheIncident() {
+    void createsOnlyOneReportBelongingToTheIncident() {
         Incident incident = incident();
-        Incident anotherIncident = new Incident(service(), "Another outage");
         Engineer author = engineer("Alex", "alex@example.com");
-        IncidentReport report = new IncidentReport(incident, author, "Root cause details");
 
-        incident.attachReport(report);
+        IncidentReport report = incident.createReport(author, "Root cause details");
 
         assertSame(report, incident.getReport());
+        assertSame(incident, report.getCreatedFrom());
+        assertSame(author, report.getCreatedBy());
         assertThrows(IllegalStateException.class,
-                () -> incident.attachReport(new IncidentReport(incident, author, "Second report")));
+                () -> incident.createReport(author, "Second report"));
+        assertSame(report, incident.getReport());
+    }
+
+    @Test
+    void rejectsInvalidReportCreationWithoutAttachingAReport() {
+        Incident incident = incident();
+        Engineer author = engineer("Alex", "alex@example.com");
+
         assertThrows(IllegalArgumentException.class,
-                () -> anotherIncident.attachReport(report));
-        assertNull(anotherIncident.getReport());
+                () -> incident.createReport(null, "Root cause details"));
+        assertNull(incident.getReport());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> incident.createReport(author, " "));
+        assertNull(incident.getReport());
     }
 
     private void assertEventTypes(Incident incident, IncidentEventType... expectedTypes) {

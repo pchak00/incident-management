@@ -107,32 +107,33 @@ public class Incident {
     }
 
     public void recordServiceRecovery() {
+        checkState(status != IncidentStatusType.RESOLVED,
+                "A resolved incident cannot record recovery");
         if (lastServiceHealthEventType() == IncidentEventType.SERVICE_RECOVERED) {
             return;
         }
-        checkState(status != IncidentStatusType.RESOLVED,
-                "A resolved incident cannot record recovery");
 
         addEvent(IncidentEvent.serviceRecovered(this));
     }
 
     public void recordServiceOutage() {
+        checkState(status != IncidentStatusType.RESOLVED,
+                "A resolved incident cannot record a new outage");
         if (lastServiceHealthEventType() != IncidentEventType.SERVICE_RECOVERED) {
             return;
         }
-        checkState(status != IncidentStatusType.RESOLVED,
-                "A resolved incident cannot record a new outage");
 
         addEvent(IncidentEvent.serviceUnhealthy(this));
     }
 
-    public void attachReport(IncidentReport report) {
-        checkArgument(report != null, "Incident report cannot be null");
+    public IncidentReport createReport(Engineer author, String content) {
+        checkArgument(author != null, "Report author cannot be null");
         checkState(this.report == null, "An incident cannot have more than one report");
-        checkArgument(report.getCreatedFrom() == this, "Report belongs to a different incident");
 
-        this.report = report;
+        IncidentReport newReport = new IncidentReport(this, author, content);
+        this.report = newReport;
         checkInvariant();
+        return newReport;
     }
 
     public void resolve(Engineer engineer) {

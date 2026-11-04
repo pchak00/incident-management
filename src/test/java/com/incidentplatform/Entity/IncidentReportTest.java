@@ -6,6 +6,7 @@ import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -18,7 +19,7 @@ class IncidentReportTest {
                 "Payment health checks failed"
         );
         Engineer author = new Engineer("Alex", "Backend Engineer", "alex@example.com");
-        IncidentReport report = new IncidentReport(incident, author, "Initial findings");
+        IncidentReport report = incident.createReport(author, "Initial findings");
         Instant createdAt = report.getCreatedAt();
 
         report.writeReport("Completed postmortem");
@@ -38,10 +39,10 @@ class IncidentReportTest {
         );
         Engineer author = new Engineer("Alex", "Backend Engineer", "alex@example.com");
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new IncidentReport(incident, author, " "));
+        assertThrows(IllegalArgumentException.class, () -> incident.createReport(author, " "));
+        assertNull(incident.getReport());
 
-        IncidentReport report = new IncidentReport(incident, author, "Initial findings");
+        IncidentReport report = incident.createReport(author, "Initial findings");
         Instant updatedAt = report.getUpdatedAt();
         assertThrows(IllegalArgumentException.class, () -> report.writeReport(" "));
         assertEquals("Initial findings", report.getReport());
