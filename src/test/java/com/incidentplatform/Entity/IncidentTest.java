@@ -1,8 +1,5 @@
 package com.incidentplatform.Entity;
 
-import com.incidentplatform.Entity.exception.IncidentReportAlreadyAttachedException;
-import com.incidentplatform.Entity.exception.InvalidIncidentStateTransitionException;
-import com.incidentplatform.Entity.exception.ServiceRecoveryNotAllowedException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -78,21 +75,21 @@ class IncidentTest {
         Incident incident = incident();
         Engineer engineer = engineer("Sarah", "sarah@example.com");
 
-        assertThrows(InvalidIncidentStateTransitionException.class,
+        assertThrows(IllegalStateException.class,
                 () -> incident.assignEngineer(engineer));
-        assertThrows(InvalidIncidentStateTransitionException.class,
+        assertThrows(IllegalStateException.class,
                 () -> incident.resolve(engineer));
         assertEquals(IncidentStatusType.OPEN, incident.getStatus());
         assertEventTypes(incident, IncidentEventType.CREATED);
 
         incident.acknowledgeIncident(engineer);
-        assertThrows(InvalidIncidentStateTransitionException.class,
+        assertThrows(IllegalStateException.class,
                 () -> incident.acknowledgeIncident(engineer));
         assertEquals(IncidentStatusType.ACKNOWLEDGED, incident.getStatus());
         assertEventTypes(incident, IncidentEventType.CREATED, IncidentEventType.ACKNOWLEDGED);
 
         incident.assignEngineer(engineer);
-        assertThrows(InvalidIncidentStateTransitionException.class,
+        assertThrows(IllegalStateException.class,
                 () -> incident.assignEngineer(engineer));
         assertEquals(IncidentStatusType.WORKING, incident.getStatus());
         assertEventTypes(
@@ -103,9 +100,9 @@ class IncidentTest {
         );
 
         incident.resolve(engineer);
-        assertThrows(InvalidIncidentStateTransitionException.class,
+        assertThrows(IllegalStateException.class,
                 () -> incident.resolve(engineer));
-        assertThrows(ServiceRecoveryNotAllowedException.class, incident::recordServiceRecovery);
+        assertThrows(IllegalStateException.class, incident::recordServiceRecovery);
         assertEventTypes(
                 incident,
                 IncidentEventType.CREATED,
@@ -202,7 +199,7 @@ class IncidentTest {
         incident.attachReport(report);
 
         assertSame(report, incident.getReport());
-        assertThrows(IncidentReportAlreadyAttachedException.class,
+        assertThrows(IllegalStateException.class,
                 () -> incident.attachReport(new IncidentReport(incident, author, "Second report")));
         assertThrows(IllegalArgumentException.class,
                 () -> anotherIncident.attachReport(report));

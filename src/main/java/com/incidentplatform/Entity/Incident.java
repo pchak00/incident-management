@@ -1,9 +1,5 @@
 package com.incidentplatform.Entity;
 
-import com.incidentplatform.Entity.exception.IncidentReportAlreadyAttachedException;
-import com.incidentplatform.Entity.exception.InvalidIncidentStateTransitionException;
-import com.incidentplatform.Entity.exception.ServiceOutageNotAllowedException;
-import com.incidentplatform.Entity.exception.ServiceRecoveryNotAllowedException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -77,7 +73,6 @@ public class Incident {
     private IncidentStatusType status;
 
     protected Incident() {
-        // Required by JPA.
     }
 
     public Incident(Service serviceAffected, String incidentDescription) {
@@ -115,9 +110,8 @@ public class Incident {
         if (lastServiceHealthEventType() == IncidentEventType.SERVICE_RECOVERED) {
             return;
         }
-        if (status == IncidentStatusType.RESOLVED) {
-            throw new ServiceRecoveryNotAllowedException("A resolved incident cannot record recovery");
-        }
+        checkState(status != IncidentStatusType.RESOLVED,
+                "A resolved incident cannot record recovery");
 
         addEvent(IncidentEvent.serviceRecovered(this));
     }
@@ -126,18 +120,15 @@ public class Incident {
         if (lastServiceHealthEventType() != IncidentEventType.SERVICE_RECOVERED) {
             return;
         }
-        if (status == IncidentStatusType.RESOLVED) {
-            throw new ServiceOutageNotAllowedException("A resolved incident cannot record a new outage");
-        }
+        checkState(status != IncidentStatusType.RESOLVED,
+                "A resolved incident cannot record a new outage");
 
         addEvent(IncidentEvent.serviceUnhealthy(this));
     }
 
     public void attachReport(IncidentReport report) {
         checkArgument(report != null, "Incident report cannot be null");
-        if (this.report != null) {
-            throw new IncidentReportAlreadyAttachedException();
-        }
+        checkState(this.report == null, "An incident cannot have more than one report");
         checkArgument(report.getCreatedFrom() == this, "Report belongs to a different incident");
 
         this.report = report;
@@ -205,9 +196,7 @@ public class Incident {
     }
 
     private void requireStatus(IncidentStatusType requiredStatus, String message) {
-        if (status != requiredStatus) {
-            throw new InvalidIncidentStateTransitionException(message);
-        }
+        checkState(status == requiredStatus, message);
     }
 
     private IncidentEventType lastServiceHealthEventType() {
