@@ -160,13 +160,14 @@ The implemented platform baseline is:
 | Testing | JUnit, Spring Boot Test, Mockito, Testcontainers |
 | Schema management | Flyway and Hibernate schema validation |
 | Authentication | Spring Security sessions and BCrypt |
+| Dashboard | Same-origin HTML, CSS, and browser JavaScript |
 
 Use the actual `pom.xml`, Maven Wrapper configuration, and project configuration to verify current versions before modifying dependencies or build settings.
 
 Approved v1.0 architecture includes these planned additions:
 
 - OpenAPI documentation for the release API.
-- A minimal same-origin dashboard, Docker Compose for local deployment, and GitHub Actions for automated verification.
+- Docker Compose for local deployment and GitHub Actions for automated verification.
 
 Introduce these capabilities in their approved milestones. See [ROADMAP.md](ROADMAP.md) for the release sequence.
 
@@ -2357,7 +2358,7 @@ Use the verified Flyway adoption and duplicate-remediation procedure for existin
 
 See [ROADMAP.md](ROADMAP.md) for approved milestones, deliverables, and exit criteria.
 
-The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Phase 5 connected trusted identity to Spring Security and added account provisioning, revocable sessions, CSRF, and last-administrator protection. Its clean Java 21 build passed 101 tests. Frontend work remains a future milestone.
+The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Phase 5 connected trusted identity to Spring Security and added account provisioning, revocable sessions, CSRF, and last-administrator protection. Its clean Java 21 build passed 101 tests. Phase 6 adds the void. dashboard for service health, incident operations, reports, engineer management, and account settings. The public shell and assets use a same-origin content security policy. Operational API calls still enforce session authentication, CSRF, and current roles. The protected monitoring status endpoint returns only whether scheduling is enabled. The clean Java 21 build passed 103 tests, and the packaged workflow was verified in Chromium against disposable PostgreSQL.
 
 ---
 

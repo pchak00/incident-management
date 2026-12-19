@@ -1,6 +1,6 @@
-# Incident Management Platform
+# void.
 
-A Spring Boot modular monolith for monitoring services and managing incidents. The current implementation includes the domain model, PostgreSQL persistence, local management APIs, opt-in HTTP health monitoring, and incident workflows. [ROADMAP.md](ROADMAP.md) tracks the remaining v1.0 work.
+A Spring Boot modular monolith for monitoring services and managing incidents. The same-origin dashboard covers service health, incident response, reports, engineer management, and account settings. [ROADMAP.md](ROADMAP.md) tracks the remaining v1.0 work.
 
 ## Local development
 
@@ -18,7 +18,7 @@ Compose reads `.env` for interpolation and publishes PostgreSQL on `127.0.0.1:54
 
 Run `./mvnw -B clean verify` with Docker running. Testcontainers starts disposable PostgreSQL 17 instances and Spring supplies their connection details. Flyway migrates each fresh test database and Hibernate validates it before the tests run. Repository tests roll back their transactions. Tests that exercise committed writes clean up their fixtures in the isolated databases.
 
-## Run the local management API
+## Run the dashboard and local API
 
 Use an empty PostgreSQL database or one that has already been adopted by Flyway. For a pre-existing database, follow the adoption procedure below before starting the Phase 2 application against it.
 
@@ -30,6 +30,25 @@ java -jar target/incident-management-0.0.1-SNAPSHOT.jar --spring.profiles.active
 ```
 
 The app binds to loopback by default. The `local-management` profile forces IPv4 loopback and allows the session cookie over local HTTP at `http://127.0.0.1:8080`. All profiles require authentication for operational APIs. Keep the local profile on the host without forwarding or proxying its port. Service registration and updates store configuration without making outbound requests. Monitoring is separately enabled.
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with a provisioned account. Bootstrap the first administrator below if the database is new. An administrator can register engineers, assign roles, provision accounts, and configure services. Responders can read operational data and perform their permitted incident and report actions. An account without operational roles can still manage its password and sign out.
+
+The dashboard uses the existing session cookie and CSRF API. It refreshes operational data about every five seconds in visible tabs. The synchronization timestamp marks the most recent successful refresh shown on screen. Counts use server pagination totals. A service may be inactive or have unknown or previously recorded health while monitoring is disabled. Administrator configuration still controls which exact endpoints monitoring may reach.
+
+The browser interface lives in `src/main/resources/static` and requires no separate build. [DESIGN.md](DESIGN.md) defines the visual contract. [Reference mockups](docs/design/reference/) and [packaged browser captures](docs/design/verification/) stay outside the JAR. IBM Plex Mono and its license are hosted locally.
+
+### Verify in Chromium
+
+After packaging, install Playwright and its Chromium browser in a temporary directory. This browser check starts its own PostgreSQL 17 container with ephemeral storage, launches the JAR and a controlled HTTP endpoint, exercises the dashboard, and captures screenshots. The optional second argument sets the screenshot directory.
+
+```bash
+browser_tools=$(mktemp -d)
+npm install --prefix "$browser_tools" playwright
+"$browser_tools/node_modules/.bin/playwright" install chromium
+PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright" \
+  node src/test/browser/dashboard.cjs target/incident-management-0.0.1-SNAPSHOT.jar /tmp/void-screenshots
+```
+
 
 ### Bootstrap the first administrator
 
@@ -64,6 +83,8 @@ Keep the session cookie, fetch `/api/auth/csrf`, and send the returned token in 
 The API accepts the local hostnames by default and requires matching browser origins. A deliberately configured deployment can set the exact host list through `incident.security.allowed-hosts`. Keep the application outside public internet exposure. A release deployment still needs HTTPS configuration and login-abuse protection, which is not built into this milestone. [Spring Security CSRF guidance](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)
 
 ### Management endpoints
+
+`GET /api/monitoring/status` returns only `{"enabled":true}` or `{"enabled":false}` to an ADMIN or RESPONDER. The flag describes scheduler configuration. It carries no endpoint allowlists or evidence of successful checks.
 
 | Method and path | Input | Success |
 |---|---|---|
