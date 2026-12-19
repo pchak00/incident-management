@@ -147,9 +147,11 @@ An unresolved incident can record `CREATED → SERVICE_RECOVERED → SERVICE_UNH
 
 `Incident.createReport(author, content)` creates and attaches the optional report. `IncidentReport.writeReport(content)` updates content and `updatedAt` while preserving the originating incident and author. Reports are optional, plain text, and limited to 20,000 Unicode code points. They may be created in any lifecycle state by a RESPONDER or ADMIN. Only the original author with a current response role may edit, including after resolution. Neither operation appends a timeline event.
 
+An authentication account is separate from Engineer. Each provisioned Engineer has at most one account with a BCrypt password hash and credential revision. That revision changes on password replacement. The singleton authentication-state row serializes bootstrap, account provisioning, and changes to the set of usable administrators.
+
 ### Human incident permissions
 
-ADMIN includes RESPONDER capabilities without a second role. Both roles can acknowledge. Only ADMIN can assign a lead, and the assignee must be a RESPONDER or ADMIN. The assigned lead may resolve with a current response role, and any ADMIN may resolve. The application obtains actor IDs from `IncidentCaller`, loads persisted roles, and records the real actor.
+ADMIN includes RESPONDER capabilities without a second role. Both roles can acknowledge. Only ADMIN can assign a lead, and the assignee must be a RESPONDER or ADMIN. The assigned lead may resolve with a current response role, and any ADMIN may resolve. The application obtains actor IDs from the authenticated principal through `IncidentCaller`, loads persisted roles, and records the real actor. ADMIN is also required for management writes. Operational reads require RESPONDER or ADMIN.
 
 ### Persistence
 

@@ -29,7 +29,39 @@ Set `DB_PASSWORD` in the application process environment and configure datasourc
 java -jar target/incident-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-management
 ```
 
-The app binds to loopback by default. The `local-management` profile enforces IPv4 loopback and enables the unauthenticated management routes at `http://127.0.0.1:8080`. Without that profile the management routes are absent. Keep this profile local and avoid forwarding or proxying the port. It accepts the local host and same-origin browser requests. A stored engineer role carries no authority until authentication is implemented. Service registration and updates store configuration without making outbound requests. The separately enabled scheduler performs health checks.
+The app binds to loopback by default. The `local-management` profile forces IPv4 loopback and allows the session cookie over local HTTP at `http://127.0.0.1:8080`. All profiles require authentication for operational APIs. Keep the local profile on the host without forwarding or proxying its port. Service registration and updates store configuration without making outbound requests. Monitoring is separately enabled.
+
+### Bootstrap the first administrator
+
+Bootstrap is disabled by default. Use a fresh database or a reviewed Flyway upgrade. In a protected directory outside the repository, create a regular password file with mode `0400` or `0600`. Enter a unique password without placing it in command arguments, shell history, or application properties. Passwords require at least 12 Unicode code points and at most 72 UTF-8 bytes.
+
+```bash
+java -jar target/incident-management-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=local-management \
+  --incident.bootstrap.enabled=true \
+  --incident.bootstrap.email=operator@example.org \
+  --incident.bootstrap.name=Operator \
+  --incident.bootstrap.position=Administrator \
+  --incident.bootstrap.password-file=/path/to/protected-password-file
+```
+
+To link an existing engineer, supply `incident.bootstrap.existing-engineer-id` and their matching email. The engineer must already have ADMIN. Successful bootstrap creates one account and closes initialization in the database. Remove the bootstrap settings and secret file after it succeeds. Re-enabling bootstrap after completion fails startup and does not replace any account.
+
+### Authentication endpoints
+
+| Method and path | Contract |
+|---|---|
+| GET `/api/auth/csrf` | Returns the CSRF token and its `headerName` for the current session |
+| POST `/api/auth/login` | Form body with `email` and `password`. Returns 204 on success and a generic 401 for invalid credentials |
+| POST `/api/auth/logout` | Invalidates the session and returns 204 |
+| GET `/api/auth/me` | Returns the authenticated engineer and their current roles |
+| POST `/api/auth/change-password` | JSON with `currentPassword` and `newPassword`. Returns 204 and invalidates prior sessions |
+| POST `/api/engineers/{id}/account` | ADMIN provisions an existing engineer with JSON `password`. Returns 201, or 409 if already provisioned |
+| POST `/api/engineers/{id}/account/reset-password` | ADMIN resets a provisioned account with JSON `password`. Returns 204 and revokes prior sessions |
+
+Keep the session cookie, fetch `/api/auth/csrf`, and send the returned token in its named header for every state-changing request, including login and logout. Fetch a fresh token after login, after logout, and before signing in again after a password change or expired session. If a revoked cookie causes the first token request to return 401, discard the cookie and fetch a token in a new session. Login regenerates the session ID. Missing or invalid CSRF tokens return 403 before the write runs. Authentication and authorization errors return ProblemDetail JSON. Session inactivity defaults to 30 minutes and is configurable through `server.servlet.session.timeout`. Cookies are HttpOnly and SameSite=Lax, with Secure enabled by default. Phase 5 uses server-side sessions and a separate account per engineer. Password hashes use BCrypt. Only Actuator health is exposed.
+
+The API accepts the local hostnames by default and requires matching browser origins. A deliberately configured deployment can set the exact host list through `incident.security.allowed-hosts`. Keep the application outside public internet exposure. A release deployment still needs HTTPS configuration and login-abuse protection, which is not built into this milestone. [Spring Security CSRF guidance](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)
 
 ### Management endpoints
 
@@ -53,7 +85,7 @@ The app binds to loopback by default. The `local-management` profile enforces IP
 
 ## Incident and report endpoints
 
-These routes use the same explicit `local-management` profile, loopback binding, and origin checks as service and engineer management. During Phase 4, read requests are available on that local boundary. Writes fail closed with `401` in the shipped application because it has no authentication-backed `IncidentCaller` provider. Phase 5 will connect that interface to the authenticated principal. A target assignee ID is accepted on assignment. Actor IDs, identity headers, and role headers do not establish identity.
+Incident, report, service, and engineer routes require a valid authenticated session in every profile. `IncidentCaller` uses the engineer ID from the authenticated principal. A target assignee ID is accepted on assignment. Actor IDs, identity headers, and role headers do not establish identity.
 
 | Method | Path | Successful response |
 |---|---|---|
@@ -71,13 +103,14 @@ Lists accept `status`, `serviceId`, `unresolvedOnly=true`, and `leadEngineerId` 
 
 | Operation | Permission |
 |---|---|
-| Read incidents and timelines | Local read boundary in Phase 4. RESPONDER or ADMIN after authentication |
+| Read services, engineers, incidents, timelines, and reports | RESPONDER or ADMIN |
 | Acknowledge or create a report | RESPONDER or ADMIN |
+| Manage services and engineers, provision accounts, or reset passwords | ADMIN |
 | Assign a lead | ADMIN. The assignee must have RESPONDER or ADMIN. Self-assignment is allowed |
 | Resolve | ADMIN or the assigned lead with a current response role |
 | Edit a report | Original author with a current response role, including an administrator who authored it |
 
-ADMIN alone has response permissions. For writes the application checks authoritative persisted roles under Engineer locks. Commands lock the Incident first, then lock the relevant Engineers by ascending ID. Engineer role replacement locks only the Engineer. Monitoring keeps its Service-first ordering. A lifecycle or report command acquires no Service write lock.
+ADMIN alone has response permissions. Engineers without roles can authenticate and change their own password. Requests load current persisted roles and the credential revision. Password changes and resets advance that revision, so older sessions fail on their next request. Privileged writes recheck roles under Engineer locks. Monitoring locks Service then Incident. Incident and report commands lock Incident then Engineer rows by ascending ID. Service configuration locks Service then the administrator. Bootstrap, role replacement, and provisioning take the singleton authentication-state lock before Engineer rows. Engineers without accounts do not count toward the last-administrator rule.
 
 Reports are optional plain text, limited to 20,000 Unicode code points. They can be created and edited after resolution and preserve the original author and creation time. Report writes append no timeline events. Manual resolution remains allowed during unhealthy service operation. Invalid inputs return `400`, denied permissions or an ineligible lead return `403`, missing resources return `404`, and lifecycle or duplicate report conflicts return `409`.
 
@@ -131,7 +164,7 @@ Fresh databases run the migrations automatically. For a database previously mana
 
 ### Reconcile unresolved incidents before V4
 
-V3 adds `monitoring_revision` with an initial value of zero. V4 deliberately fails if a service already has multiple `OPEN`, `ACKNOWLEDGED`, or `WORKING` incidents. V5 adds an index for newest-first incident pages. Run this diagnostic on the restored database before upgrading to V4.
+V3 adds `monitoring_revision` with an initial value of zero. V4 deliberately fails if a service already has multiple `OPEN`, `ACKNOWLEDGED`, or `WORKING` incidents. V5 adds an index for newest-first incident pages. V6 creates authentication accounts and the bootstrap and administrator guard row. Run this diagnostic on the restored database before upgrading to V4.
 
 ```sql
 SELECT service_id, array_agg(id ORDER BY created_at, id) AS incident_ids

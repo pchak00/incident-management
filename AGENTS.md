@@ -159,12 +159,12 @@ The implemented platform baseline is:
 | Local infrastructure | Docker Compose |
 | Testing | JUnit, Spring Boot Test, Mockito, Testcontainers |
 | Schema management | Flyway and Hibernate schema validation |
+| Authentication | Spring Security sessions and BCrypt |
 
 Use the actual `pom.xml`, Maven Wrapper configuration, and project configuration to verify current versions before modifying dependencies or build settings.
 
 Approved v1.0 architecture includes these planned additions:
 
-- Spring Security session authentication using principal-derived engineer identity and the existing domain roles under approved authorization rules.
 - OpenAPI documentation for the release API.
 - A minimal same-origin dashboard, Docker Compose for local deployment, and GitHub Actions for automated verification.
 
@@ -613,11 +613,11 @@ An engineer may have either role or both, subject to the applicable role-managem
 
 ### `RESPONDER`
 
-Can acknowledge incidents, receive lead assignments, resolve an incident they currently lead, create reports, and edit reports they authored. Current response permissions are required for mutations. Final authenticated incident and timeline reads require RESPONDER or ADMIN.
+Can acknowledge incidents, receive lead assignments, resolve an incident they currently lead, create reports, and edit reports they authored. Current response permissions are required for mutations. Operational reads, including report reads, require RESPONDER or ADMIN.
 
 ### `ADMIN`
 
-Includes responder permissions independently of the RESPONDER role. Administrators can assign eligible leads, including themselves, and resolve any otherwise resolvable incident. Editing a report still requires being its original author. Engineer and service management authorization will be enforced with authentication in Phase 5.
+Includes responder permissions independently of the RESPONDER role. Administrators can assign eligible leads, including themselves, and resolve any otherwise resolvable incident. Editing a report still requires being its original author. Service and engineer management writes, account provisioning, and resets require ADMIN.
 
 Engineers with no roles cannot perform incident response actions. Stored roles are consulted only after a trusted identity has been established.
 
@@ -641,7 +641,7 @@ Do not invent restrictions on removing the last role without an approved policy.
 
 ### `replaceRoles(Set<EngineerRole> roles)`
 
-Replace the entire role set atomically, including allowing an empty set. Validate the replacement before mutating the entity. Application services acquire the Engineer write lock before loading and replacing its roles.
+Replace the entire role set atomically, including allowing an empty set. Validate the replacement before mutating the entity. Role replacement acquires the authentication-state row first, then locks the administrator and target Engineer rows in ascending ID order. Never remove ADMIN from the final engineer with an account.
 
 ## 6.5 Historical Identity Rule
 
@@ -674,7 +674,7 @@ Engineer has RESPONDER role
 The authenticated caller is permitted to perform this operation
 ```
 
-Phase 4 incident mutations obtain identity from the `IncidentCaller` boundary and enforce roles in the application. No production caller provider exists before Phase 5 principal integration. Never derive identity or roles from caller-supplied body fields or headers.
+Incident mutations obtain an engineer ID from the Spring Security principal through `IncidentCaller`. Each authenticated request loads current roles and the credential revision. Privileged commands check persisted roles again in their write transaction. Never derive identity or roles from caller-supplied body fields or headers.
 
 ---
 
@@ -960,7 +960,7 @@ RESOLVED
 
 The event must preserve the identity of the engineer who performed the resolution.
 
-`resolve(Engineer)` records the supplied resolving engineer. The application must obtain the engineer through the trusted caller boundary, which Phase 5 will connect to the authenticated principal.
+`resolve(Engineer)` records the supplied resolving engineer. The application must obtain the engineer through the trusted caller boundary, which is connected to the authenticated principal.
 
 ### Critical business rule
 
@@ -2073,9 +2073,9 @@ Use response DTOs to prevent:
 
 ## 14.5 API Resources
 
-Phase 2 implements the service and engineer management routes in [README.md](README.md#management-endpoints). The opt-in `local-management` profile enables these unauthenticated DTO-based APIs and enforces loopback binding. Pagination is zero-based, with size 20 by default, a limit of 100, and ID sorting. Service PATCH preserves omitted properties and rejects explicit nulls. Errors use ProblemDetail.
+Phase 2 implements the service and engineer management routes in [README.md](README.md#management-endpoints). All profiles require authentication for operational APIs. The `local-management` profile allows local HTTP cookies and enforces loopback binding. Pagination is zero-based, with size 20 by default, a limit of 100, and ID sorting. Service PATCH preserves omitted properties and rejects explicit nulls. Errors use ProblemDetail.
 
-Phase 4 adds incident details, filters, paginated timelines, lifecycle commands, and report retrieval and writes. Incident pages sort by creation time and ID descending. Timelines sort by creation time and ID ascending. Detail DTOs contain current service health and minimal engineer summaries. All routes use the local-management profile. Writes reject missing trusted identity with 401 and insufficient authorization with 403. Expected lifecycle and duplicate-report conflicts use 409. See [README.md](README.md#incident-and-report-endpoints) for exact contracts.
+Phase 4 adds incident details, filters, paginated timelines, lifecycle commands, and report retrieval and writes. Incident pages sort by creation time and ID descending. Timelines sort by creation time and ID ascending. Detail DTOs contain current service health and minimal engineer summaries. The authentication endpoints and account provisioning contracts are recorded in [README.md](README.md#authentication-endpoints). Writes reject missing trusted identity with 401 and insufficient authorization with 403. Expected lifecycle and duplicate-report conflicts use 409. See [README.md](README.md#incident-and-report-endpoints) for exact contracts.
 
 ---
 
@@ -2153,7 +2153,7 @@ must not leave partially persisted histories.
 
 ## 15.6 Monitoring Lock Order and Repository Baseline
 
-Application services own transaction boundaries. For incident creation and monitoring updates, acquire the Service write lock first, then look up and lock the unresolved Incident in the same transaction. Apply health changes and any incident or timeline changes atomically. Follow the same lock order whenever an operation needs both rows. Human lifecycle and report operations lock Incident first, then the Engineer actor and any required assignee in ascending ID order. Engineer role replacement locks only its Engineer row. Human incident operations do not acquire Service write locks.
+Application services own transaction boundaries. For incident creation and monitoring updates, acquire the Service write lock first, then look up and lock the unresolved Incident in the same transaction. Apply health changes and any incident or timeline changes atomically. Follow the same lock order whenever an operation needs both rows. Human lifecycle and report operations lock Incident first, then the Engineer actor and any required assignee in ascending ID order. Human incident operations do not acquire Service write locks. Service configuration locks Service then the Engineer actor. Bootstrap, role replacement, and provisioning first write-lock the singleton authentication-state row, then acquire any required Engineer rows in ascending ID order. Password changes and resets serialize on the Engineer row. Never acquire Service or Incident write locks after Engineer locks.
 
 Spring Data JPA repository methods currently available:
 
@@ -2179,15 +2179,15 @@ An in-memory JPA object graph alone does not prove mappings work.
 
 ## 15.8 Schema Evolution
 
-Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review. V5 indexes incidents for newest-first pagination. Report content uses the existing PostgreSQL large-object mapping.
+Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review. V5 indexes incidents for newest-first pagination. V6 adds authentication accounts, credential revisions, and the singleton guard row. Report content uses the existing PostgreSQL large-object mapping.
 
 ---
 
 # 16. Security Boundaries
 
-The authentication milestone will implement Spring Security sessions and bind the authenticated principal to `IncidentCaller`. Incident mutations currently fail closed without a trusted provider. The explicit local-management profile permits local incident and report reads during Phase 4.
+Spring Security uses server-side sessions, session fixation protection, HttpOnly SameSite cookies, and CSRF for all writes including login and logout. A separate BCrypt account is linked to each provisioned Engineer by ID. The normalized Engineer email is the login identifier. Require passwords of at least 12 Unicode code points and at most 72 UTF-8 bytes. Advancing the account credential revision revokes old sessions. Roleless accounts may authenticate and change their own passwords but cannot use operational APIs.
 
-Management APIs require the explicit local profile and loopback HTTP. Registration and configuration requests do not perform outbound I/O or authorize callers based on stored roles or headers. Monitoring is separately opt-in and requires exact operator-approved endpoints. Internal endpoints use a separate trusted list. GET checks have a bounded deadline, reject redirects, avoid proxy credentials and cookies, and classify headers without reading bodies. Trust approved DNS names and enforce deployment egress restrictions because an address check does not bind the connection to that lookup.
+Management APIs require authentication in all profiles and the default listener is loopback. Registration and configuration requests do not perform outbound I/O or authorize callers based on stored roles or headers. Monitoring is separately opt-in and requires exact operator-approved endpoints. Internal endpoints use a separate trusted list. GET checks have a bounded deadline, reject redirects, avoid proxy credentials and cookies, and classify headers without reading bodies. Trust approved DNS names and enforce deployment egress restrictions because an address check does not bind the connection to that lookup.
 
 Important principles:
 
@@ -2345,7 +2345,7 @@ The Phase 3 single-instance scheduler and stale-result rules are implemented. Co
 
 ## 19.3 Authentication Rollout
 
-Finalize account provisioning, principal-to-engineer mapping, session and CSRF behavior, authenticated report-read policy, and route exposure. Preserve the approved incident and report mutation permissions in §§6–9.
+Bootstrap is explicit, uses an owner-only secret file, and closes permanently after the first successful setup. An existing Engineer can be linked only with a matching ID and email and an existing ADMIN role. Administrators can provision accounts and reset passwords. Engineers can change their own passwords with current-password confirmation. Keep runtime exposure local until HTTPS deployment configuration and login-abuse protection are approved.
 
 ## 19.5 Persistence Rollout
 
@@ -2357,7 +2357,7 @@ Use the verified Flyway adoption and duplicate-remediation procedure for existin
 
 See [ROADMAP.md](ROADMAP.md) for approved milestones, deliverables, and exit criteria.
 
-The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Authentication and frontend work remain future milestones.
+The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Phase 5 connected trusted identity to Spring Security and added account provisioning, revocable sessions, CSRF, and last-administrator protection. Its clean Java 21 build passed 101 tests. Frontend work remains a future milestone.
 
 ---
 
