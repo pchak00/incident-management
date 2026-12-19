@@ -47,7 +47,7 @@ Within an explicitly approved milestone, the agent may create, modify, and refac
 
 Obtain separate approval for destructive operations, credential changes, remote pushes, history rewriting, substantial architectural changes, and modifications to established business rules. Refer to §21 for local commit authorization and verification.
 
-Keep changes focused and prioritize correctness problems during review.
+Keep changes focused and prioritize correctness problems during review. Read and follow [DESIGN.md](DESIGN.md) for all frontend changes. It governs the void. visual identity and presentation, while this file governs engineering and domain behavior.
 
 ## 1.3 Maintaining Project Knowledge
 

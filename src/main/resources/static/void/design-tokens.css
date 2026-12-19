@@ -1,0 +1,92 @@
+/* void. / visual identity v1.0 — tokens, not a complete frontend. */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --void-bg: #09090B;
+  --void-sidebar: #0F0F11;
+  --void-surface: #1D1D20;
+  --void-fg: #F4F4F5;
+  --void-secondary: #A1A1AA;
+  --void-muted: #81818B;
+  --void-healthy: #91B79B;
+  --void-failing: #CFB17C;
+  --void-unhealthy: #E18B8B;
+  --void-unknown: #81818B;
+  --void-primary: #F4F4F5;
+  --void-on-primary: #09090B;
+  --void-focus: #A1A1AA;
+  --void-grain-opacity: 1;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --void-bg: #F8F8F7;
+  --void-sidebar: #EFEFEE;
+  --void-surface: #E4E4E4;
+  --void-fg: #202024;
+  --void-secondary: #626269;
+  --void-muted: #6E6E77;
+  --void-healthy: #39754A;
+  --void-failing: #89651E;
+  --void-unhealthy: #B23D3D;
+  --void-unknown: #6E6E77;
+  --void-primary: #202024;
+  --void-on-primary: #FFFFFF;
+  --void-focus: #626269;
+  --void-grain-opacity: .5;
+}
+:root {
+  --void-font: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --void-weight-regular: 400;
+  --void-weight-medium: 500;
+  --void-weight-semibold: 600;
+  --void-wordmark-tracking: -.07em;
+  --void-sidebar-width: 224px;
+  --void-content-max: 1440px;
+  --void-pad-desktop: 48px;
+  --void-pad-tablet: 24px;
+  --void-pad-mobile: 20px;
+  --void-space-unit: 4px;
+  --void-section-gap: 56px;
+  --void-list-gap: 20px;
+  --void-form-gap: 20px;
+  --void-radius: 4px;
+  --void-text-body: 14px;
+  --void-text-nav: 14px;
+  --void-text-button: 13px;
+  --void-text-label: 12px;
+  --void-text-meta: 11px;
+  --void-text-section: 18px;
+  --void-text-page: clamp(30px, 3vw, 40px);
+  --void-text-metric: clamp(44px, 5vw, 64px);
+  --void-line-body: 1.6;
+  --void-time-hover: 120ms;
+  --void-time-nav: 180ms;
+  --void-time-page: 200ms;
+  --void-time-dialog: 180ms;
+  --void-time-status: 250ms;
+  --void-time-theme: 200ms;
+  --void-ease: ease-out;
+  --void-grain-image: url("./assets/grain.png");
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --void-time-hover: 0ms;
+    --void-time-nav: 0ms;
+    --void-time-page: 0ms;
+    --void-time-dialog: 0ms;
+    --void-time-status: 0ms;
+    --void-time-theme: 0ms;
+  }
+}
+/* Apply to a background-only pseudo-element behind content, never above text. */
+.void-grain-layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--void-grain-image);
+  background-repeat: repeat;
+  opacity: var(--void-grain-opacity);
+  pointer-events: none;
+  z-index: -1;
+}
+.void-grain-layer { position: relative; isolation: isolate; }
+:focus-visible { outline: 2px solid var(--void-focus); outline-offset: 3px; }
