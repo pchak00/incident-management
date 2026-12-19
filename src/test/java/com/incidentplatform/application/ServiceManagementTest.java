@@ -54,14 +54,18 @@ class ServiceManagementTest {
 
         management.deactivate(id);
         assertFalse(management.deactivate(id).active());
-        var changed = management.update(id, "Checkout", "https://example.org/health", 60);
+        var changed = management.update(id, "Checkout", null, 60);
         assertEquals("Checkout", changed.serviceName());
-        assertEquals("https://example.org/health", changed.serviceUrl());
         assertEquals(60, changed.checkIntervalSeconds());
         management.activate(id);
         assertTrue(management.activate(id).active());
         assertEquals(1, management.get(id).consecutiveFailures());
         assertEquals(HealthStatus.UNKNOWN, management.get(id).status());
+
+        var newEndpoint = management.update(id, null, "https://example.org/health", null);
+        assertEquals("https://example.org/health", newEndpoint.serviceUrl());
+        assertEquals(0, newEndpoint.consecutiveFailures());
+        assertEquals(HealthStatus.UNKNOWN, newEndpoint.status());
     }
 
     @Test

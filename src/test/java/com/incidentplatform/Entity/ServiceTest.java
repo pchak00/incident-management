@@ -103,6 +103,39 @@ class ServiceTest {
     }
 
     @Test
+    void advancesMonitoringRevisionOnlyForActualMonitoringConfigurationChanges() {
+        Service service = new Service("Payment API", "https://payments.example.com/health");
+        service.rename("Payments");
+        service.activateService();
+        service.changeCheckInterval(30);
+        service.changeUrl(" https://payments.example.com/health ");
+        service.recordFailedCheck();
+        assertEquals(0, service.getMonitoringRevision());
+
+        service.changeCheckInterval(60);
+        service.deactivateService();
+        service.deactivateService();
+        service.activateService();
+        service.changeUrl("https://payments.example.com/new");
+        service.changeUrl("https://payments.example.com/health");
+        assertEquals(5, service.getMonitoringRevision());
+        assertEquals(HealthStatus.UNKNOWN, service.getStatus());
+        assertEquals(0, service.getConsecutiveFailures());
+    }
+
+    @Test
+    void changingAnUnhealthyEndpointPreservesTheOutageUntilAValidSuccess() {
+        Service service = unhealthyService();
+        service.changeUrl("https://payments.example.com/new");
+
+        assertEquals(HealthStatus.UNHEALTHY, service.getStatus());
+        assertEquals(3, service.getConsecutiveFailures());
+        service.recordSuccessfulCheck();
+        assertEquals(HealthStatus.HEALTHY, service.getStatus());
+        assertEquals(0, service.getConsecutiveFailures());
+    }
+
+    @Test
     void activationChangesPreserveLastKnownHealth() {
         Service service = new Service("Payment API", "https://payments.example.com/health");
         service.recordFailedCheck();

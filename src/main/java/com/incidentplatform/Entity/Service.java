@@ -46,6 +46,9 @@ public class Service {
     @Column(nullable = false)
     private int checkIntervalSeconds;
 
+    @Column(nullable = false)
+    private long monitoringRevision;
+
     protected Service() {
     }
 
@@ -70,7 +73,15 @@ public class Service {
     public void changeUrl(String serviceUrl) {
         String validServiceUrl = requireValidHealthCheckUrl(serviceUrl);
 
+        if (this.serviceUrl.equals(validServiceUrl)) {
+            return;
+        }
+        advanceMonitoringRevision();
         this.serviceUrl = validServiceUrl;
+        if (status != HealthStatus.UNHEALTHY) {
+            consecutiveFailures = 0;
+            status = HealthStatus.UNKNOWN;
+        }
         checkInvariant();
     }
 
@@ -82,9 +93,9 @@ public class Service {
     }
 
     public void recordFailedCheck() {
-        checkState(consecutiveFailures < Integer.MAX_VALUE, "Consecutive failure count overflow");
-
-        consecutiveFailures++;
+        if (consecutiveFailures < Integer.MAX_VALUE) {
+            consecutiveFailures++;
+        }
         status = switch (consecutiveFailures) {
             case 1 -> HealthStatus.UNKNOWN;
             case 2 -> HealthStatus.FAILING;
@@ -94,12 +105,19 @@ public class Service {
     }
 
     public void activateService() {
-        active = true;
-        checkInvariant();
+        changeActivation(true);
     }
 
     public void deactivateService() {
-        active = false;
+        changeActivation(false);
+    }
+
+    private void changeActivation(boolean active) {
+        if (this.active == active) {
+            return;
+        }
+        advanceMonitoringRevision();
+        this.active = active;
         checkInvariant();
     }
 
@@ -138,11 +156,24 @@ public class Service {
         return checkIntervalSeconds;
     }
 
+    public long getMonitoringRevision() {
+        return monitoringRevision;
+    }
+
     public void changeCheckInterval(int checkIntervalSeconds) {
         checkArgument(checkIntervalSeconds > 0, "Check interval must be greater than zero");
 
+        if (this.checkIntervalSeconds == checkIntervalSeconds) {
+            return;
+        }
+        advanceMonitoringRevision();
         this.checkIntervalSeconds = checkIntervalSeconds;
         checkInvariant();
+    }
+
+    private void advanceMonitoringRevision() {
+        checkState(monitoringRevision < Long.MAX_VALUE, "Monitoring revision overflow");
+        monitoringRevision++;
     }
 
     private void checkInvariant() {
@@ -151,6 +182,7 @@ public class Service {
         checkState(status != null, "Health status cannot be null");
         checkState(consecutiveFailures >= 0, "Consecutive failures cannot be negative");
         checkState(checkIntervalSeconds > 0, "Check interval must be greater than zero");
+        checkState(monitoringRevision >= 0, "Monitoring revision cannot be negative");
 
         switch (status) {
             case UNKNOWN -> checkState(consecutiveFailures <= 1,

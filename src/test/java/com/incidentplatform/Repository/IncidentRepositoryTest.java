@@ -105,12 +105,9 @@ class IncidentRepositoryTest {
     @Test
     void findsServiceIncidentHistoryNewestFirst() {
         Service service = persistedService();
-        Incident firstIncident = incidentRepository.saveAndFlush(
-                new Incident(service, "First payment outage")
-        );
-        Incident secondIncident = incidentRepository.saveAndFlush(
-                new Incident(service, "Second payment outage")
-        );
+        Engineer engineer = persistedEngineer();
+        Incident firstIncident = resolvedIncident(service, engineer, "First payment outage");
+        Incident secondIncident = resolvedIncident(service, engineer, "Second payment outage");
         Long firstIncidentId = firstIncident.getId();
         Long secondIncidentId = secondIncident.getId();
         entityManager.clear();
@@ -120,6 +117,14 @@ class IncidentRepositoryTest {
 
         assertEquals(List.of(secondIncidentId, firstIncidentId),
                 history.stream().map(Incident::getId).toList());
+    }
+
+    private Incident resolvedIncident(Service service, Engineer engineer, String description) {
+        Incident incident = new Incident(service, description);
+        incident.acknowledgeIncident(engineer);
+        incident.assignEngineer(engineer, engineer);
+        incident.resolve(engineer);
+        return incidentRepository.saveAndFlush(incident);
     }
 
     private Service persistedService() {
