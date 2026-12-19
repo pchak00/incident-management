@@ -3,6 +3,8 @@ package com.incidentplatform.application;
 import com.incidentplatform.Entity.HealthStatus;
 import com.incidentplatform.Entity.Service;
 import com.incidentplatform.Repository.ServiceRepository;
+import com.incidentplatform.application.monitoring.ServiceReactivated;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -12,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ServiceManagement {
     private final ServiceRepository services;
+    private final ApplicationEventPublisher events;
 
-    public ServiceManagement(ServiceRepository services) {
+    public ServiceManagement(ServiceRepository services, ApplicationEventPublisher events) {
         this.services = services;
+        this.events = events;
     }
 
     @Transactional
@@ -59,7 +63,11 @@ public class ServiceManagement {
     @Transactional
     public Details activate(long id) {
         Service service = forUpdate(id);
+        boolean reactivated = !service.isActive();
         service.activateService();
+        if (reactivated) {
+            events.publishEvent(new ServiceReactivated(id, service.getMonitoringRevision()));
+        }
         return details(service);
     }
 
