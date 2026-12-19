@@ -4,7 +4,6 @@ import com.incidentplatform.application.ManagementException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -24,7 +23,6 @@ import java.util.Comparator;
 import java.util.List;
 
 @RestControllerAdvice
-@Profile("local-management")
 class ManagementProblems extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(ManagementProblems.class);
 

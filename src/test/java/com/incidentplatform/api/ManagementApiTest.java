@@ -1,10 +1,14 @@
 package com.incidentplatform.api;
 
+import com.incidentplatform.Entity.EngineerRole;
+import com.incidentplatform.Repository.AuthenticationAccountRepository;
 import com.incidentplatform.Repository.EngineerRepository;
 import com.incidentplatform.Repository.ServiceRepository;
 import com.incidentplatform.application.incident.IncidentCaller;
 import com.incidentplatform.support.PostgresTestConfiguration;
+import com.incidentplatform.support.TestAccounts;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +20,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.net.CookieManager;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -26,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("local-management")
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, TestAccounts.class})
 class ManagementApiTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SERVICE = """
@@ -40,10 +47,30 @@ class ManagementApiTest {
     @Autowired ServiceRepository services;
     @Autowired EngineerRepository engineers;
     @Autowired ApplicationContext context;
+    @Autowired TestAccounts.Fixtures fixtures;
+    @Autowired AuthenticationAccountRepository accounts;
+    private HttpClient client;
+    private JsonNode token;
+
+    @BeforeEach
+    void loginAdministrator() throws Exception {
+        var admin = fixtures.create("Admin", EngineerRole.ADMIN);
+        client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        var initial = csrf(client);
+        var request = HttpRequest.newBuilder(uri("/api/auth/login"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header(initial.get("headerName").asString(), initial.get("token").asString())
+                .POST(HttpRequest.BodyPublishers.ofString("email=" + URLEncoder.encode(admin.email(), StandardCharsets.UTF_8)
+                        + "&password=" + URLEncoder.encode(admin.password(), StandardCharsets.UTF_8))).build();
+        assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+        token = csrf(client);
+    }
 
     @AfterEach
     void cleanUp() {
+        client.close();
         services.deleteAll();
+        accounts.deleteAll();
         engineers.deleteAll();
     }
 
@@ -142,7 +169,7 @@ class ManagementApiTest {
                 {"roles":["ADMIN","RESPONDER"]}
                 """), 200);
         assertThat(updated.get("roles").size()).isEqualTo(2);
-        var page = expect(send("GET", "/api/engineers", null), 200);
+        var page = expect(send("GET", "/api/engineers?sort=id,desc", null), 200);
         assertThat(page.get("size").asInt()).isEqualTo(20);
         assertThat(page.get("items").get(0)).isEqualTo(updated);
         var empty = expect(send("PUT", path + "/roles", """
@@ -181,26 +208,44 @@ class ManagementApiTest {
     }
 
     @Test
-    void incidentMutationsFailClosedWithNoProductionCallerProvider() throws Exception {
-        assertThat(context.getBeansOfType(IncidentCaller.class)).isEmpty();
-        assertProblem(send("POST", "/api/incidents/1/acknowledge", null), 401, "unauthenticated");
-        assertProblem(send("POST", "/api/incidents/1/assign", "{\"actorId\":1,\"assigneeId\":1}"),
-                401, "unauthenticated");
-        assertProblem(send("POST", "/api/incidents/1/resolve", null), 401, "unauthenticated");
-        assertProblem(send("POST", "/api/incidents/1/report", "{\"content\":\"report\"}"), 401, "unauthenticated");
-        assertProblem(send("PUT", "/api/incidents/1/report", "{\"content\":\"report\"}"), 401, "unauthenticated");
+    void incidentMutationsFailClosedForAnonymousClients() throws Exception {
+        assertThat(context.getBeansOfType(IncidentCaller.class)).hasSize(1);
+        try (var anonymous = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var csrfToken = csrf(anonymous);
+            assertProblem(send(anonymous, csrfToken, "POST", "/api/incidents/1/acknowledge", null),
+                    401, "unauthenticated");
+            assertProblem(send(anonymous, csrfToken, "POST", "/api/incidents/1/assign",
+                    "{\"actorId\":1,\"assigneeId\":1}"), 401, "unauthenticated");
+            assertProblem(send(anonymous, csrfToken, "POST", "/api/incidents/1/resolve", null),
+                    401, "unauthenticated");
+            assertProblem(send(anonymous, csrfToken, "POST", "/api/incidents/1/report", "{\"content\":\"report\"}"),
+                    401, "unauthenticated");
+            assertProblem(send(anonymous, csrfToken, "PUT", "/api/incidents/1/report", "{\"content\":\"report\"}"),
+                    401, "unauthenticated");
+        }
+    }
+
+    private JsonNode csrf(HttpClient http) throws Exception {
+        var request = HttpRequest.newBuilder(uri("/api/auth/csrf")).GET().build();
+        return expect(http.send(request, HttpResponse.BodyHandlers.ofString()), 200);
     }
 
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
+        return send(client, token, method, path, body);
+    }
+
+    private HttpResponse<String> send(HttpClient http, JsonNode csrfToken, String method, String path, String body)
+            throws Exception {
         var builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(10));
+        if (!method.equals("GET")) {
+            builder.header(csrfToken.get("headerName").asString(), csrfToken.get("token").asString());
+        }
         if (body != null) {
             builder.header("Content-Type", "application/json");
         }
         var request = builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(body)).build();
-        try (var client = HttpClient.newHttpClient()) {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
-        }
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private URI uri(String path) {

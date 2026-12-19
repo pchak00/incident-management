@@ -3,7 +3,11 @@ package com.incidentplatform.application;
 import com.incidentplatform.Entity.EngineerRole;
 import com.incidentplatform.Repository.EngineerRepository;
 import com.incidentplatform.support.PostgresTestConfiguration;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration.TestCaller;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration.Scope;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,15 +33,26 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, TrustedIncidentCallerTestConfiguration.class})
 class EngineerManagementTest {
     @Autowired EngineerManagement management;
     @Autowired EngineerRepository repository;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
 
+    @Autowired TestCaller caller;
+    private long adminId;
+    private Scope identity;
+
+    @BeforeEach
+    void authenticateAdministrator() {
+        adminId = caller.persistAdministrator(repository);
+        identity = caller.as(adminId);
+    }
+
     @AfterEach
     void cleanUp() {
+        identity.close();
         repository.deleteAll();
     }
 
@@ -77,9 +92,9 @@ class EngineerManagementTest {
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         var snapshotsReady = new CyclicBarrier(2);
         Callable<String> register = () -> {
-            try {
+            try (var ignoredCaller = caller.as(adminId)) {
                 transaction.executeWithoutResult(ignored -> {
-                    assertEquals(0L, repository.count());
+                    assertEquals(1L, repository.count());
                     try {
                         snapshotsReady.await(10, TimeUnit.SECONDS);
                     } catch (InterruptedException ex) {
@@ -102,7 +117,7 @@ class EngineerManagementTest {
             assertEquals(Set.of("CREATED", "DUPLICATE_EMAIL"),
                     new HashSet<>(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))));
         }
-        assertEquals(1, repository.count());
+        assertEquals(2, repository.count());
     }
 
     @Test
@@ -113,9 +128,9 @@ class EngineerManagementTest {
         management.replaceRoles(alex.id(), both);
         management.replaceRoles(sam.id(), Set.of(EngineerRole.RESPONDER));
 
-        var page = management.list(PageRequest.of(0, 2, Sort.by("id")));
-        assertEquals(List.of(alex.id(), sam.id()), page.getContent().stream().map(EngineerManagement.Details::id).toList());
-        assertEquals(both, Set.copyOf(page.getContent().getFirst().roles()));
+        var page = management.list(PageRequest.of(0, 2, Sort.by("id").descending()));
+        assertEquals(List.of(sam.id(), alex.id()), page.getContent().stream().map(EngineerManagement.Details::id).toList());
+        assertEquals(both, Set.copyOf(page.getContent().getLast().roles()));
 
         var invalid = new HashSet<>(Set.of(EngineerRole.RESPONDER));
         invalid.add(null);

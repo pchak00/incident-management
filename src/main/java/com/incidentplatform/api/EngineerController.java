@@ -12,7 +12,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +29,6 @@ import java.util.Set;
 import static com.incidentplatform.Entity.Engineer.IDENTITY_TEXT_MAX_LENGTH;
 
 @RestController
-@Profile("local-management")
 @RequestMapping("/api/engineers")
 class EngineerController {
     private final EngineerManagement engineers;

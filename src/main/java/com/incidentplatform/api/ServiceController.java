@@ -10,7 +10,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -26,7 +25,6 @@ import java.net.URI;
 import static com.incidentplatform.Entity.Service.CONFIGURATION_TEXT_MAX_LENGTH;
 
 @RestController
-@Profile("local-management")
 @RequestMapping("/api/services")
 class ServiceController {
     private final ServiceManagement services;

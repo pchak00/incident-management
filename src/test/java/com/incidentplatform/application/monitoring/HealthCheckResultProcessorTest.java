@@ -9,7 +9,11 @@ import com.incidentplatform.Repository.IncidentRepository;
 import com.incidentplatform.Repository.ServiceRepository;
 import com.incidentplatform.application.ServiceManagement;
 import com.incidentplatform.support.PostgresTestConfiguration;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration.TestCaller;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration.Scope;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, TrustedIncidentCallerTestConfiguration.class})
 class HealthCheckResultProcessorTest {
     private static final String URL_A = "https://example.com/health";
     private static final String URL_B = "https://example.com/ready";
@@ -43,8 +47,20 @@ class HealthCheckResultProcessorTest {
     private final List<Long> serviceIds = new ArrayList<>();
     private Long engineerId;
 
+    @Autowired TestCaller caller;
+    private long adminId;
+    private Scope identity;
+
+    @BeforeEach
+    void authenticateAdministrator() {
+        adminId = caller.persistAdministrator(engineers);
+        identity = caller.as(adminId);
+    }
+
     @AfterEach
     void cleanUp() {
+        identity.close();
+        engineers.deleteById(adminId);
         for (long id : serviceIds) {
             jdbc.update("DELETE FROM incident_events WHERE incident_id IN (SELECT id FROM incidents WHERE service_id = ?)", id);
             jdbc.update("DELETE FROM incidents WHERE service_id = ?", id);

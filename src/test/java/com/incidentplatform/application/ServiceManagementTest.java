@@ -2,8 +2,13 @@ package com.incidentplatform.application;
 
 import com.incidentplatform.Entity.HealthStatus;
 import com.incidentplatform.Repository.ServiceRepository;
+import com.incidentplatform.Repository.EngineerRepository;
 import com.incidentplatform.support.PostgresTestConfiguration;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration.TestCaller;
+import com.incidentplatform.support.TrustedIncidentCallerTestConfiguration.Scope;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,15 +23,28 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, TrustedIncidentCallerTestConfiguration.class})
 class ServiceManagementTest {
     @Autowired ServiceManagement management;
     @Autowired ServiceRepository repository;
+    @Autowired EngineerRepository engineers;
     @Autowired TransactionTemplate transaction;
+
+    @Autowired TestCaller caller;
+    private long adminId;
+    private Scope identity;
+
+    @BeforeEach
+    void authenticateAdministrator() {
+        adminId = caller.persistAdministrator(engineers);
+        identity = caller.as(adminId);
+    }
 
     @AfterEach
     void cleanUp() {
+        identity.close();
         repository.deleteAll();
+        engineers.deleteById(adminId);
     }
 
     @Test

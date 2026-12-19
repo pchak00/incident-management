@@ -128,7 +128,7 @@ class IncidentWorkflowTest {
         long next = queries.list(null, target.serviceId(), true, null, 0, 20).getContent().getFirst().id();
         as(responder, () -> commands.acknowledge(next));
         as(admin, () -> commands.assign(next, responder));
-        engineerManagement.replaceRoles(responder, Set.of());
+        as(admin, () -> engineerManagement.replaceRoles(responder, Set.of()));
         fails(() -> as(responder, () -> commands.resolve(next)), FORBIDDEN);
         assertThat(as(admin, () -> commands.resolve(next)).status()).isEqualTo(IncidentStatusType.RESOLVED);
         assertThat(queries.timeline(next, 0, 20).getContent().getLast().actorId()).isEqualTo(admin);
@@ -161,7 +161,7 @@ class IncidentWorkflowTest {
         var commandBackend = new CompletableFuture<Integer>();
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var replacement = workers.submit(() -> transaction.executeWithoutResult(ignored -> {
-                engineerManagement.replaceRoles(responder, Set.of());
+                as(admin, () -> engineerManagement.replaceRoles(responder, Set.of()));
                 replacementReady.countDown();
                 awaitRelease(allowRoleCommit);
             }));
@@ -228,7 +228,7 @@ class IncidentWorkflowTest {
         assertThat(edited.updatedAt()).isAfter(first.updatedAt());
         assertThat(edited.content()).isEqualTo("<b>Plain text</b>");
         assertThat(reports.get(incident)).isEqualTo(edited);
-        engineerManagement.replaceRoles(responder, Set.of());
+        as(admin, () -> engineerManagement.replaceRoles(responder, Set.of()));
         fails(() -> as(responder, () -> reports.edit(incident, "Revoked author edit")), FORBIDDEN);
         assertThat(events()).hasSize(4);
     }

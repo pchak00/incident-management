@@ -3,6 +3,8 @@ package com.incidentplatform.application;
 import com.incidentplatform.Entity.Engineer;
 import com.incidentplatform.Entity.EngineerRole;
 import com.incidentplatform.Repository.EngineerRepository;
+import com.incidentplatform.application.auth.AdministratorGuard;
+import com.incidentplatform.application.incident.IncidentAuthorization;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -20,13 +22,18 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class EngineerManagement {
     private final EngineerRepository engineers;
+    private final AdministratorGuard guard;
+    private final IncidentAuthorization authorization;
 
-    public EngineerManagement(EngineerRepository engineers) {
+    public EngineerManagement(EngineerRepository engineers, AdministratorGuard guard, IncidentAuthorization authorization) {
         this.engineers = engineers;
+        this.guard = guard;
+        this.authorization = authorization;
     }
 
     @Transactional
     public Details register(String name, String position, String email) {
+        authorization.lockAdministrator();
         Engineer engineer;
         try {
             engineer = new Engineer(name, position, email);
@@ -69,8 +76,12 @@ public class EngineerManagement {
 
     @Transactional
     public Details replaceRoles(long id, Set<EngineerRole> roles) {
-        Engineer engineer = engineers.findByIdForUpdate(id)
-                .orElseThrow(() -> ManagementException.notFound("Engineer"));
+        authorization.requireCallerId();
+        guard.lock();
+        Engineer engineer = authorization.lockAdministratorAndTarget(id, "Engineer");
+        if (roles != null) {
+            guard.requireUsableAdministrator(engineer, roles);
+        }
         try {
             engineer.replaceRoles(roles);
         } catch (IllegalArgumentException ex) {

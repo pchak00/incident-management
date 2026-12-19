@@ -15,7 +15,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.hibernate.validator.constraints.CodePointLength;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,7 +31,6 @@ import java.time.Instant;
 import static com.incidentplatform.Entity.IncidentReport.CONTENT_MAX_LENGTH;
 
 @RestController
-@Profile("local-management")
 @RequestMapping("/api/incidents")
 class IncidentController {
     private final IncidentQueryService queries;

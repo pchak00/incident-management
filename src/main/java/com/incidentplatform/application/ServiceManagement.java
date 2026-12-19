@@ -3,6 +3,7 @@ package com.incidentplatform.application;
 import com.incidentplatform.Entity.HealthStatus;
 import com.incidentplatform.Entity.Service;
 import com.incidentplatform.Repository.ServiceRepository;
+import com.incidentplatform.application.incident.IncidentAuthorization;
 import com.incidentplatform.application.monitoring.ServiceReactivated;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -15,14 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class ServiceManagement {
     private final ServiceRepository services;
     private final ApplicationEventPublisher events;
+    private final IncidentAuthorization authorization;
 
-    public ServiceManagement(ServiceRepository services, ApplicationEventPublisher events) {
+    public ServiceManagement(ServiceRepository services, ApplicationEventPublisher events,
+                             IncidentAuthorization authorization) {
         this.services = services;
         this.events = events;
+        this.authorization = authorization;
     }
 
     @Transactional
     public Details register(String name, String url, Integer interval) {
+        authorization.lockAdministrator();
         Service service;
         try {
             service = interval == null ? new Service(name, url) : new Service(name, url, interval);
@@ -79,8 +84,11 @@ public class ServiceManagement {
     }
 
     private Service forUpdate(long id) {
-        return services.findByIdForUpdate(id)
+        authorization.requireCallerId();
+        Service service = services.findByIdForUpdate(id)
                 .orElseThrow(() -> ManagementException.notFound("Service"));
+        authorization.lockAdministrator();
+        return service;
     }
 
     private static Details details(Service service) {
