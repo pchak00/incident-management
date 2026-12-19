@@ -1,6 +1,6 @@
 # Incident Management Platform
 
-A Spring Boot modular monolith for monitoring services and managing incidents. The current implementation includes the domain model, PostgreSQL persistence, local management APIs, and opt-in HTTP health monitoring. [ROADMAP.md](ROADMAP.md) tracks the remaining v1.0 work.
+A Spring Boot modular monolith for monitoring services and managing incidents. The current implementation includes the domain model, PostgreSQL persistence, local management APIs, opt-in HTTP health monitoring, and incident workflows. [ROADMAP.md](ROADMAP.md) tracks the remaining v1.0 work.
 
 ## Local development
 
@@ -50,6 +50,36 @@ The app binds to loopback by default. The `local-management` profile enforces IP
 - Service registration defaults to an active service with a 30-second interval, `UNKNOWN` health, and zero failures. A service response includes its ID, configuration, activation flag, health status, and failure count. PATCH leaves omitted properties unchanged, rejects explicit nulls, and accepts an empty object as a no-op. Activation and interval changes preserve health evidence. A changed URL clears unconfirmed observations and preserves a confirmed outage until the new endpoint succeeds.
 - Engineer responses include ID, name, position, email, and roles. Registration trims and lowercases email using `Locale.ROOT`, starts with an empty role set, and returns 409 for a duplicate identity. A role update replaces the whole set.
 - Request errors use `application/problem+json` with `type`, `title`, `status`, `detail`, and `instance`. Validation responses add `errors` with field and message. Expect 400 for invalid input, 404 for missing resources, and a generic 500 for unexpected failures.
+
+## Incident and report endpoints
+
+These routes use the same explicit `local-management` profile, loopback binding, and origin checks as service and engineer management. During Phase 4, read requests are available on that local boundary. Writes fail closed with `401` in the shipped application because it has no authentication-backed `IncidentCaller` provider. Phase 5 will connect that interface to the authenticated principal. A target assignee ID is accepted on assignment. Actor IDs, identity headers, and role headers do not establish identity.
+
+| Method | Path | Successful response |
+|---|---|---|
+| GET | `/api/incidents` | 200 with the incident page |
+| GET | `/api/incidents/{id}` | 200 with incident details and report availability |
+| GET | `/api/incidents/{id}/events` | 200 with a chronological page of immutable events |
+| POST | `/api/incidents/{id}/acknowledge` | 200 with the acknowledged incident |
+| POST | `/api/incidents/{id}/assign` | 200 with the working incident. Body is `{"assigneeId": 42}` |
+| POST | `/api/incidents/{id}/resolve` | 200 with the resolved incident |
+| GET | `/api/incidents/{id}/report` | 200 with report content, author, and timestamps |
+| POST | `/api/incidents/{id}/report` | 201 with report and `Location`. Body is `{"content": "Findings"}` |
+| PUT | `/api/incidents/{id}/report` | 200 with edited report. Body is `{"content": "Updated findings"}` |
+
+Lists accept `status`, `serviceId`, `unresolvedOnly=true`, and `leadEngineerId` as optional filters. They order by creation time and ID descending. Timelines order by creation time and ID ascending. Both use zero-based `page`, `size` defaulting to 20, a maximum of 100, and the existing page metadata. Incident detail includes a current service health snapshot. System events omit human attribution. A human event attributes the actual caller, including the administrator who performed a lead assignment.
+
+| Operation | Permission |
+|---|---|
+| Read incidents and timelines | Local read boundary in Phase 4. RESPONDER or ADMIN after authentication |
+| Acknowledge or create a report | RESPONDER or ADMIN |
+| Assign a lead | ADMIN. The assignee must have RESPONDER or ADMIN. Self-assignment is allowed |
+| Resolve | ADMIN or the assigned lead with a current response role |
+| Edit a report | Original author with a current response role, including an administrator who authored it |
+
+ADMIN alone has response permissions. For writes the application checks authoritative persisted roles under Engineer locks. Commands lock the Incident first, then lock the relevant Engineers by ascending ID. Engineer role replacement locks only the Engineer. Monitoring keeps its Service-first ordering. A lifecycle or report command acquires no Service write lock.
+
+Reports are optional plain text, limited to 20,000 Unicode code points. They can be created and edited after resolution and preserve the original author and creation time. Report writes append no timeline events. Manual resolution remains allowed during unhealthy service operation. Invalid inputs return `400`, denied permissions or an ineligible lead return `403`, missing resources return `404`, and lifecycle or duplicate report conflicts return `409`.
 
 ## Run monitoring
 
@@ -101,7 +131,7 @@ Fresh databases run the migrations automatically. For a database previously mana
 
 ### Reconcile unresolved incidents before V4
 
-V3 adds `monitoring_revision` with an initial value of zero. V4 deliberately fails if a service already has multiple `OPEN`, `ACKNOWLEDGED`, or `WORKING` incidents. Run this diagnostic on the restored database before upgrading.
+V3 adds `monitoring_revision` with an initial value of zero. V4 deliberately fails if a service already has multiple `OPEN`, `ACKNOWLEDGED`, or `WORKING` incidents. V5 adds an index for newest-first incident pages. Run this diagnostic on the restored database before upgrading to V4.
 
 ```sql
 SELECT service_id, array_agg(id ORDER BY created_at, id) AS incident_ids

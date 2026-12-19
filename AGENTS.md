@@ -613,31 +613,13 @@ An engineer may have either role or both, subject to the applicable role-managem
 
 ### `RESPONDER`
 
-A responder is an engineer capable of participating in incident response.
-
-Intended permissions include:
-
-- View incidents and timelines
-- Acknowledge incidents
-- Act as incident lead
-- Contribute authorized incident activity
-- Request resolution when authorized
-- Create reports
+Can acknowledge incidents, receive lead assignments, resolve an incident they currently lead, create reports, and edit reports they authored. Current response permissions are required for mutations. Final authenticated incident and timeline reads require RESPONDER or ADMIN.
 
 ### `ADMIN`
 
-Administrative role.
+Includes responder permissions independently of the RESPONDER role. Administrators can assign eligible leads, including themselves, and resolve any otherwise resolvable incident. Editing a report still requires being its original author. Engineer and service management authorization will be enforced with authentication in Phase 5.
 
-Intended permissions include responder capabilities plus:
-
-- Register/manage monitored services
-- Enable/disable monitoring
-- Assign incident leads
-- Manage engineers and their roles
-
-**These are intended authorization policies, not evidence that Spring Security or authentication has been implemented.**
-
-Never treat an engineer's stored `ADMIN` role as proof that the caller is authorized to grant themselves permissions.
+Engineers with no roles cannot perform incident response actions. Stored roles are consulted only after a trusted identity has been established.
 
 ## 6.4 Engineer Methods
 
@@ -692,9 +674,7 @@ Engineer has RESPONDER role
 The authenticated caller is permitted to perform this operation
 ```
 
-The second must be enforced by the appropriate application/security layer when authentication is implemented.
-
-Do not trust client-supplied engineer IDs as proof of identity.
+Phase 4 incident mutations obtain identity from the `IncidentCaller` boundary and enforce roles in the application. No production caller provider exists before Phase 5 principal integration. Never derive identity or roles from caller-supplied body fields or headers.
 
 ---
 
@@ -963,7 +943,7 @@ Required conditions:
 - Current status is `WORKING`.
 - A lead engineer has been assigned.
 - The incident has previously been acknowledged.
-- The actor requesting resolution is authorized by the application/security policy.
+- The actor is an ADMIN or the assigned lead with a current response role.
 
 Effects:
 
@@ -980,7 +960,7 @@ RESOLVED
 
 The event must preserve the identity of the engineer who performed the resolution.
 
-`resolve(Engineer)` records the supplied resolving engineer. The application must obtain that engineer from the authenticated principal.
+`resolve(Engineer)` records the supplied resolving engineer. The application must obtain the engineer through the trusted caller boundary, which Phase 5 will connect to the authenticated principal.
 
 ### Critical business rule
 
@@ -1049,7 +1029,7 @@ Investigation-related events are conceptually possible, but adding event categor
 
 ## 7.13 `createReport(Engineer author, String content)`
 
-Creates and attaches the incident's optional report. The aggregate rejects a second report and validates the author and content before attaching one. The report retains its original incident and author. Report creation and editing permissions, including post-resolution behavior, are open policy decisions.
+Creates and attaches the incident's optional report. The aggregate rejects a second report and validates the author and content before attaching one. The report retains its original incident and author. Creation is permitted in any lifecycle state with current response permission. Editing is restricted to the original author with current response permission.
 
 ## 7.14 Incident Invariants
 
@@ -1285,7 +1265,7 @@ Update existing report content. Create a new report through `Incident.createRepo
 
 Rules:
 
-- Report content must be valid.
+- Report content must be nonblank plain text and at most 20,000 Unicode code points.
 - Preserve the original incident relationship.
 - Preserve the original author.
 - Refresh `updatedAt` after approved edits.
@@ -1300,18 +1280,9 @@ Rules:
 - Reports remain part of incident history.
 - Report existence is not required for resolution.
 
-## 9.5 Undecided Report Policies
+## 9.5 Report Permissions and Lifecycle
 
-Do not assume:
-
-- Reports require incident resolution first.
-- Reports must exist before resolution.
-- Every engineer may edit every report.
-- Reports can be edited indefinitely after resolution.
-- Each edit must create an IncidentEvent.
-- Multiple authors are supported.
-
-These policies require further approval.
+A RESPONDER or ADMIN can create a report at any point, including after manual resolution. The original author may edit it before or after resolution if they retain either response role. A different administrator cannot edit it. Report writes preserve incident ownership, author identity, and creation time and append no incident events. Deletion, multiple authors, and version history are outside the MVP.
 
 ---
 
@@ -1749,7 +1720,7 @@ Expected:
 - The report is associated with one incident.
 - Original author identity is preserved.
 - No second report is attached to the same incident.
-- The report may be updated according to approved policy.
+- Only its original author with current response permissions may update it, including after resolution.
 - Report existence is not a prerequisite for resolution.
 
 ---
@@ -2104,27 +2075,7 @@ Use response DTOs to prevent:
 
 Phase 2 implements the service and engineer management routes in [README.md](README.md#management-endpoints). The opt-in `local-management` profile enables these unauthenticated DTO-based APIs and enforces loopback binding. Pagination is zero-based, with size 20 by default, a limit of 100, and ID sorting. Service PATCH preserves omitted properties and rejects explicit nulls. Errors use ProblemDetail.
 
-Future incident API candidates:
-
-```text
-/api/incidents
-/api/incidents/{id}/events
-/api/incidents/{id}/report
-```
-
-Possible lifecycle commands:
-
-```text
-POST /api/incidents/{id}/acknowledge
-
-POST /api/incidents/{id}/assign
-
-POST /api/incidents/{id}/resolve
-```
-
-These are candidates, not finalized API contracts.
-
-Finalize the endpoint contract within an explicitly approved API milestone.
+Phase 4 adds incident details, filters, paginated timelines, lifecycle commands, and report retrieval and writes. Incident pages sort by creation time and ID descending. Timelines sort by creation time and ID ascending. Detail DTOs contain current service health and minimal engineer summaries. All routes use the local-management profile. Writes reject missing trusted identity with 401 and insufficient authorization with 403. Expected lifecycle and duplicate-report conflicts use 409. See [README.md](README.md#incident-and-report-endpoints) for exact contracts.
 
 ---
 
@@ -2202,7 +2153,7 @@ must not leave partially persisted histories.
 
 ## 15.6 Monitoring Lock Order and Repository Baseline
 
-Application services own transaction boundaries. For incident creation and monitoring updates, acquire the Service write lock first, then look up and lock the unresolved Incident in the same transaction. Apply health changes and any incident or timeline changes atomically. Follow the same lock order whenever an operation needs both rows.
+Application services own transaction boundaries. For incident creation and monitoring updates, acquire the Service write lock first, then look up and lock the unresolved Incident in the same transaction. Apply health changes and any incident or timeline changes atomically. Follow the same lock order whenever an operation needs both rows. Human lifecycle and report operations lock Incident first, then the Engineer actor and any required assignee in ascending ID order. Engineer role replacement locks only its Engineer row. Human incident operations do not acquire Service write locks.
 
 Spring Data JPA repository methods currently available:
 
@@ -2228,13 +2179,13 @@ An in-memory JPA object graph alone does not prove mappings work.
 
 ## 15.8 Schema Evolution
 
-Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review.
+Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review. V5 indexes incidents for newest-first pagination. Report content uses the existing PostgreSQL large-object mapping.
 
 ---
 
 # 16. Security Boundaries
 
-The authentication milestone will implement Spring Security session authentication with the existing domain roles and approved permissions. Derive actor identity from the authenticated principal.
+The authentication milestone will implement Spring Security sessions and bind the authenticated principal to `IncidentCaller`. Incident mutations currently fail closed without a trusted provider. The explicit local-management profile permits local incident and report reads during Phase 4.
 
 Management APIs require the explicit local profile and loopback HTTP. Registration and configuration requests do not perform outbound I/O or authorize callers based on stored roles or headers. Monitoring is separately opt-in and requires exact operator-approved endpoints. Internal endpoints use a separate trusted list. GET checks have a bounded deadline, reject redirects, avoid proxy credentials and cookies, and classify headers without reading bodies. Trust approved DNS names and enforce deployment egress restrictions because an address check does not bind the connection to that lookup.
 
@@ -2392,13 +2343,9 @@ The following must not be silently treated as finalized.
 
 The Phase 3 single-instance scheduler and stale-result rules are implemented. Configure operator-trusted endpoints and deployment egress before enabling monitoring. Arbitrary destination support and distributed scheduling remain outside v1.0.
 
-## 19.3 Report and Authorization Policies
+## 19.3 Authentication Rollout
 
-Set who may create or edit a report, the post-resolution policy, and whether edits warrant events. Define who may request resolution and finalize the permission matrix, account provisioning, and identity mapping before exposing authenticated workflows.
-
-## 19.4 Incident API Policies
-
-Agree on the incident and report endpoint contracts and how to expose them once authenticated identities and permissions are available.
+Finalize account provisioning, principal-to-engineer mapping, session and CSRF behavior, authenticated report-read policy, and route exposure. Preserve the approved incident and report mutation permissions in §§6–9.
 
 ## 19.5 Persistence Rollout
 
@@ -2410,7 +2357,7 @@ Use the verified Flyway adoption and duplicate-remediation procedure for existin
 
 See [ROADMAP.md](ROADMAP.md) for approved milestones, deliverables, and exit criteria.
 
-The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Incident APIs, authentication, and frontend work remain future milestones.
+The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Authentication and frontend work remain future milestones.
 
 ---
 
