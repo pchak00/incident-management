@@ -39,6 +39,7 @@ classDiagram
         
         +addRole(EngineerRole role) void
         +removeRole(EngineerRole role) void
+        +replaceRoles(Set~EngineerRole~ roles) void
     }
     
     class Incident {
@@ -133,6 +134,10 @@ classDiagram
 
 Services start active, with a default check interval of 30 seconds, `UNKNOWN` health, and zero failures. The first consecutive failure gives `UNKNOWN`, the second gives `FAILING`, and the third and subsequent failures give `UNHEALTHY`. A success gives `HEALTHY` and clears the failure count. URL changes and activation changes currently preserve health evidence.
 
+### Engineer identity
+
+Registration trims and lowercases email using `Locale.ROOT`. PostgreSQL rejects duplicate identities without merging records. Engineers start with no roles, and management can atomically replace the complete role set, including clearing it.
+
 ### Incident timeline
 
 New incidents start `OPEN` with a system-generated `CREATED` event. Acknowledgement moves the incident to `ACKNOWLEDGED`. Lead assignment moves it to `WORKING`, stores the assignee as lead, and records the assigning engineer as the `LEAD_ASSIGNED` event's performer. Manual resolution records the resolving engineer and moves the incident to `RESOLVED`, even if the service is unhealthy. Callers receive a read-only timeline, which is ordered by timestamp and ID when loaded from PostgreSQL.
@@ -143,4 +148,4 @@ An unresolved incident can record `CREATED → SERVICE_RECOVERED → SERVICE_UNH
 
 ### Persistence
 
-Spring Data JPA repositories are implemented for `Service`, `Engineer`, and `Incident`. They provide active-service lookup, engineer lookup by email, incident history by service, and pessimistic write queries for services and incidents. Application-owned transactions, Service-first locking for incident creation, and a Flyway-managed PostgreSQL partial unique index will enforce the one-unresolved-incident invariant in the monitoring milestone. See [AGENTS.md](AGENTS.md#156-monitoring-lock-order-and-repository-baseline) for method names and transaction rules.
+Spring Data JPA repositories are implemented for `Service`, `Engineer`, and `Incident`. They provide active-service lookup, engineer lookup by email, incident history by service, and pessimistic write queries for services and incidents. Service configuration and role changes run in application-owned transactions under pessimistic row locks. Flyway manages the schema and Hibernate validates mappings. Phase 3 will use Service-first locking and a PostgreSQL partial unique index to enforce the one-unresolved-incident invariant. See [AGENTS.md](AGENTS.md#156-monitoring-lock-order-and-repository-baseline) for method names and transaction rules.

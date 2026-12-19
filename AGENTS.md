@@ -157,17 +157,17 @@ The implemented platform baseline is:
 | Monitoring support | Spring Boot Actuator |
 | Build | Maven Wrapper |
 | Local infrastructure | Docker Compose |
-| Testing | JUnit, Spring Boot Test, Mockito |
+| Testing | JUnit, Spring Boot Test, Mockito, Testcontainers |
+| Schema management | Flyway and Hibernate schema validation |
 
 Use the actual `pom.xml`, Maven Wrapper configuration, and project configuration to verify current versions before modifying dependencies or build settings.
 
 Approved v1.0 architecture includes these planned additions:
 
-- Flyway versioned migrations and a PostgreSQL partial unique index for one unresolved incident per service.
+- A Flyway-managed PostgreSQL partial unique index for one unresolved incident per service.
 - Application-owned transactions and consistent pessimistic lock order, with Service locked first for incident creation.
 - Spring Security session authentication using principal-derived engineer identity and the existing domain roles under approved authorization rules.
-- Request and response DTOs, Spring ProblemDetail errors, and OpenAPI documentation.
-- Testcontainers for reproducible PostgreSQL integration tests.
+- OpenAPI documentation for the release API.
 - A minimal same-origin dashboard, Docker Compose for local deployment, and GitHub Actions for automated verification.
 
 Introduce these capabilities in their approved milestones. See [ROADMAP.md](ROADMAP.md) for the release sequence.
@@ -396,7 +396,7 @@ The intended method responsibilities are:
 
 ### `rename(...)`
 
-Changes the human-readable service name.
+Changes the human-readable service name. Names and URLs need not be unique.
 
 Rules:
 
@@ -588,7 +588,7 @@ Local development may intentionally monitor localhost endpoints. Do not impose d
 
 `Engineer` represents a persistent human identity participating in incident management.
 
-The entity stores engineer information and roles.
+The entity stores engineer information and roles. New engineers start with no roles. Email is trimmed and normalized with `Locale.ROOT` lowercase on registration. PostgreSQL enforces case-insensitive identity uniqueness. Engineers have no management operations for changing identity or deleting records.
 
 It is not itself an authentication mechanism.
 
@@ -657,6 +657,10 @@ Removes the specified role.
 Validate the operation against any established entity invariants.
 
 Do not invent restrictions on removing the last role without an approved policy.
+
+### `replaceRoles(Set<EngineerRole> roles)`
+
+Replace the entire role set atomically, including allowing an empty set. Validate the replacement before mutating the entity. Application services acquire the Engineer write lock before loading and replacing its roles.
 
 ## 6.5 Historical Identity Rule
 
@@ -2101,13 +2105,13 @@ Use response DTOs to prevent:
 - Lazy-loading surprises
 - Uncontrolled exposure of internal fields
 
-## 14.5 Candidate API Resources
+## 14.5 API Resources
 
-Possible future endpoints:
+Phase 2 implements the service and engineer management routes in [README.md](README.md#management-endpoints). The opt-in `local-management` profile enables these unauthenticated DTO-based APIs and enforces loopback binding. Pagination is zero-based, with size 20 by default, a limit of 100, and ID sorting. Service PATCH preserves omitted properties and rejects explicit nulls. Errors use ProblemDetail.
+
+Future incident API candidates:
 
 ```text
-/api/services
-/api/engineers
 /api/incidents
 /api/incidents/{id}/events
 /api/incidents/{id}/report
@@ -2207,15 +2211,15 @@ Application services own transaction boundaries. For incident creation and monit
 
 Spring Data JPA repository methods currently available:
 
-- `ServiceRepository.findAllByActiveTrue()` and `findByIdForUpdate(Long)`.
-- `EngineerRepository.findByEmail(String)`.
+- `ServiceRepository.findAllByActiveTrue()`, filtered pagination, and `findByIdForUpdate(Long)`.
+- `EngineerRepository.findByEmail(String)`, normalized identity existence checks, `findByIdForUpdate(long)`, and batched role fetch for paged results.
 - `IncidentRepository.findByIdForUpdate(Long)`, `findUnresolvedByServiceIdForUpdate(Long)`, and `findAllByServiceAffectedIdOrderByCreatedAtDesc(Long)`.
 
-The three `ForUpdate` queries request pessimistic write locks within an active transaction. An empty result from the unresolved-incident query locks no incident row. During the monitoring milestone, add a Flyway-managed PostgreSQL partial unique index on the service foreign key for the `OPEN`, `ACKNOWLEDGED`, and `WORKING` statuses and verify concurrent transactions against PostgreSQL.
+The `ForUpdate` queries request pessimistic write locks within an active transaction. An empty result from the unresolved-incident query locks no incident row. During the monitoring milestone, add a Flyway-managed PostgreSQL partial unique index on the service foreign key for the `OPEN`, `ACKNOWLEDGED`, and `WORKING` statuses and verify concurrent transactions against PostgreSQL.
 
 ## 15.7 Persistence Tests
 
-Use PostgreSQL for database behavior. Run the current tests against an isolated database as documented in [README.md](README.md). Testcontainers is the approved approach for reproducible database integration tests in an upcoming milestone.
+Use PostgreSQL Testcontainers for database behavior. Spring supplies the disposable connection to Flyway and JPA. Follow the test setup in [README.md](README.md).
 
 For relationship correctness:
 
@@ -2229,13 +2233,15 @@ An in-memory JPA object graph alone does not prove mappings work.
 
 ## 15.8 Schema Evolution
 
-The current development configuration uses Hibernate schema updates. Adopt Flyway for versioned migrations in the approved persistence or monitoring milestone. Account for existing PostgreSQL data, including any duplicate unresolved incidents, before applying the unique index.
+Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). Account for any preexisting duplicate unresolved incidents before the Phase 3 index.
 
 ---
 
 # 16. Security Boundaries
 
 The authentication milestone will implement Spring Security session authentication with the existing domain roles and approved permissions. Derive actor identity from the authenticated principal.
+
+The Phase 2 management APIs require an explicit local profile and loopback HTTP. They perform no monitoring requests and do not authorize callers based on stored role values or request headers.
 
 Important principles:
 
@@ -2407,13 +2413,13 @@ Changing the URL currently preserves health and the failure count. Decide whethe
 
 Set who may create or edit a report, the post-resolution policy, and whether edits warrant events. Define who may request resolution and finalize the permission matrix, account provisioning, and identity mapping before exposing authenticated workflows.
 
-## 19.4 API and Management Policies
+## 19.4 Incident API Policies
 
-Agree on service and engineer operations, endpoint and DTO contracts, ProblemDetail types and status mapping, and email normalization and uniqueness semantics.
+Agree on the incident and report endpoint contracts and how to expose them once authenticated identities and permissions are available.
 
 ## 19.5 Persistence Rollout
 
-Plan the Flyway baseline for existing data and test concurrent updates under the approved Service-first lock order. Establish migration handling for preexisting duplicate unresolved incidents before enforcing the partial unique index.
+Test concurrent updates under the approved Service-first lock order and establish migration handling for preexisting duplicate unresolved incidents before enforcing the partial unique index.
 
 ---
 
@@ -2421,7 +2427,7 @@ Plan the Flyway baseline for existing data and test concurrent updates under the
 
 See [ROADMAP.md](ROADMAP.md) for approved milestones, deliverables, and exit criteria.
 
-The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). After lead attribution was corrected, the suite contains 34 tests. The application APIs, scheduler, automatic incident creation, authentication, and frontend remain future milestones.
+The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. The scheduler, automatic incident creation, incident APIs, authentication, and frontend remain future milestones.
 
 ---
 
