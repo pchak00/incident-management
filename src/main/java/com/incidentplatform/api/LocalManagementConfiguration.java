@@ -1,5 +1,6 @@
 package com.incidentplatform.api;
 
+import com.incidentplatform.application.incident.IncidentAuthorization;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
@@ -27,6 +28,12 @@ import java.net.UnknownHostException;
 @Profile("local-management")
 class LocalManagementConfiguration implements
         WebServerFactoryCustomizer<ConfigurableServletWebServerFactory>, WebMvcConfigurer, Ordered {
+    private final IncidentAuthorization incidentAuthorization;
+
+    LocalManagementConfiguration(IncidentAuthorization incidentAuthorization) {
+        this.incidentAuthorization = incidentAuthorization;
+    }
+
     @Bean
     JsonMapperBuilderCustomizer rejectNonTextScalarsForStrings() {
         return builder -> builder.withCoercionConfig(LogicalType.Textual, config -> config
@@ -52,7 +59,18 @@ class LocalManagementConfiguration implements
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new LocalRequestInterceptor())
-                .addPathPatterns("/api/services", "/api/services/**", "/api/engineers", "/api/engineers/**");
+                .addPathPatterns("/api/services", "/api/services/**", "/api/engineers", "/api/engineers/**",
+                        "/api/incidents", "/api/incidents/**");
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
+                    incidentAuthorization.requireCallerId();
+                }
+                return true;
+            }
+        }).addPathPatterns("/api/incidents/{id}/acknowledge", "/api/incidents/{id}/assign",
+                "/api/incidents/{id}/resolve", "/api/incidents/{id}/report");
     }
 
     private static class LocalRequestInterceptor implements HandlerInterceptor {

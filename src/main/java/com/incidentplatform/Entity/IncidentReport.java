@@ -106,7 +106,7 @@ public class IncidentReport {
 
     private static String requireValidContent(String value) {
         checkArgument(isNonBlank(value), "Report content cannot be blank");
-        checkArgument(value.length() <= CONTENT_MAX_LENGTH,
+        checkArgument(value.codePointCount(0, value.length()) <= CONTENT_MAX_LENGTH,
                 "Report content must be at most %s characters", CONTENT_MAX_LENGTH);
         return value.trim();
     }

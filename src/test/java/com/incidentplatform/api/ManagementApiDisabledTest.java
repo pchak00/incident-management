@@ -23,5 +23,9 @@ class ManagementApiDisabledTest {
         mvc.perform(get("/api/services")).andExpect(status().isNotFound());
         mvc.perform(post("/api/services/1/activate")).andExpect(status().isNotFound());
         mvc.perform(get("/api/engineers")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/incidents")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/incidents/1/events")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/incidents/1/report")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/incidents/1/resolve")).andExpect(status().isNotFound());
     }
 }

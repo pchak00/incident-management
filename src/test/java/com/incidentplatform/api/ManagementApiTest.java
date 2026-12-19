@@ -2,6 +2,7 @@ package com.incidentplatform.api;
 
 import com.incidentplatform.Repository.EngineerRepository;
 import com.incidentplatform.Repository.ServiceRepository;
+import com.incidentplatform.application.incident.IncidentCaller;
 import com.incidentplatform.support.PostgresTestConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -37,6 +39,7 @@ class ManagementApiTest {
     @LocalServerPort int port;
     @Autowired ServiceRepository services;
     @Autowired EngineerRepository engineers;
+    @Autowired ApplicationContext context;
 
     @AfterEach
     void cleanUp() {
@@ -175,6 +178,17 @@ class ManagementApiTest {
             assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
         }
         assertThat(services.count()).isZero();
+    }
+
+    @Test
+    void incidentMutationsFailClosedWithNoProductionCallerProvider() throws Exception {
+        assertThat(context.getBeansOfType(IncidentCaller.class)).isEmpty();
+        assertProblem(send("POST", "/api/incidents/1/acknowledge", null), 401, "unauthenticated");
+        assertProblem(send("POST", "/api/incidents/1/assign", "{\"actorId\":1,\"assigneeId\":1}"),
+                401, "unauthenticated");
+        assertProblem(send("POST", "/api/incidents/1/resolve", null), 401, "unauthenticated");
+        assertProblem(send("POST", "/api/incidents/1/report", "{\"content\":\"report\"}"), 401, "unauthenticated");
+        assertProblem(send("PUT", "/api/incidents/1/report", "{\"content\":\"report\"}"), 401, "unauthenticated");
     }
 
     private HttpResponse<String> send(String method, String path, String body) throws Exception {

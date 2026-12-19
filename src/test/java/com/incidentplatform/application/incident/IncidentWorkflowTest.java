@@ -208,7 +208,7 @@ class IncidentWorkflowTest {
         fails(() -> reports.get(incident), NOT_FOUND);
         fails(() -> as(responder, () -> reports.edit(incident, "Missing report")), NOT_FOUND);
         fails(() -> as(noRoles, () -> reports.create(incident, "Disallowed")), FORBIDDEN);
-        String text = "é".repeat(20_000);
+        String text = "🚀".repeat(20_000);
         var first = as(responder, () -> reports.create(incident, text));
         assertThat(reports.get(incident)).isEqualTo(first);
         assertThat(events()).extracting(IncidentEventView::type).containsExactly(IncidentEventType.CREATED);
