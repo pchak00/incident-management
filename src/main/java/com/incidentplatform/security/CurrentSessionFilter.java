@@ -10,6 +10,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -19,10 +20,18 @@ import java.util.Objects;
 final class CurrentSessionFilter extends OncePerRequestFilter {
     private final AuthenticationAccountRepository accounts;
     private final SecurityProblems problems;
+    private final RequestMatcher dashboard;
 
-    CurrentSessionFilter(AuthenticationAccountRepository accounts, SecurityProblems problems) {
+    CurrentSessionFilter(AuthenticationAccountRepository accounts, SecurityProblems problems, RequestMatcher dashboard) {
         this.accounts = accounts;
         this.problems = problems;
+        this.dashboard = dashboard;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        // A revoked session can still download the shell and recover through the sign-in flow.
+        return dashboard.matches(request);
     }
 
     @Override

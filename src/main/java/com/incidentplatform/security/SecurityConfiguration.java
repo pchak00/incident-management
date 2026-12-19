@@ -17,6 +17,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -42,7 +43,10 @@ class SecurityConfiguration {
                                             @Value("${incident.security.allowed-hosts:localhost,127.0.0.1}") List<String> hosts)
             throws Exception {
         var problems = new SecurityProblems(json);
-        var logoutPath = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout");
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var logoutPath = paths.matcher(HttpMethod.POST, "/api/auth/logout");
+        var dashboard = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/"),
+                paths.matcher(HttpMethod.GET, "/index.html"), paths.matcher(HttpMethod.GET, "/void/**"));
         return http
                 .headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(
                         "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")))
@@ -72,11 +76,11 @@ class SecurityConfiguration {
                         .deleteCookies("JSESSIONID")
                         .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))
                 .addFilterBefore(new ApiOriginFilter(hosts, problems), CsrfFilter.class)
-                .addFilterBefore(new CurrentSessionFilter(accounts, problems), CsrfFilter.class)
+                .addFilterBefore(new CurrentSessionFilter(accounts, problems, dashboard), CsrfFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/void/**",
-                                "/api/auth/csrf", "/actuator/health").permitAll()
+                        .requestMatchers(dashboard).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/monitoring/status").hasAnyRole("ADMIN", "RESPONDER")
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/me", "/api/auth/change-password", "/api/auth/logout").authenticated()

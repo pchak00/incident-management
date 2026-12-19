@@ -156,6 +156,8 @@ class SecurityApiTest {
                         .content(changeBody(initial, changed)))
                 .andExpect(status().isNoContent());
         assertThat(first.session().isInvalid()).isTrue();
+        mvc.perform(get("/").session(second.session())).andExpect(status().isOk());
+        mvc.perform(get("/index.html").session(second.session())).andExpect(status().isOk());
         mvc.perform(get("/api/auth/me").session(second.session())).andExpect(status().isUnauthorized());
         assertThat(second.session().isInvalid()).isTrue();
         mvc.perform(token(null).apply(loginRequest(initialLogin.email(), initial))).andExpect(status().isUnauthorized());
