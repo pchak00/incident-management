@@ -164,8 +164,6 @@ Use the actual `pom.xml`, Maven Wrapper configuration, and project configuration
 
 Approved v1.0 architecture includes these planned additions:
 
-- A Flyway-managed PostgreSQL partial unique index for one unresolved incident per service.
-- Application-owned transactions and consistent pessimistic lock order, with Service locked first for incident creation.
 - Spring Security session authentication using principal-derived engineer identity and the existing domain roles under approved authorization rules.
 - OpenAPI documentation for the release API.
 - A minimal same-origin dashboard, Docker Compose for local deployment, and GitHub Actions for automated verification.
@@ -378,6 +376,7 @@ It must not own incident lifecycle operations.
 | `status` | `HealthStatus` | Current assessed health |
 | `consecutiveFailures` | `int` | Consecutive unsuccessful checks |
 | `checkIntervalSeconds` | `int` | Configured interval between checks |
+| `monitoringRevision` | `long` | Persisted revision of monitoring configuration |
 
 ## 5.3 Constants
 
@@ -413,7 +412,7 @@ Rules:
 - URL must satisfy the domain's URL contract.
 - The new endpoint must be suitable for HTTP health checks.
 - The method must not create or resolve incidents.
-- The current method preserves health status and consecutive failures. Decide the endpoint-change and in-flight-result policy before implementing scheduled monitoring.
+- An actual URL change advances the monitoring revision. It clears unconfirmed health and failures, while a confirmed outage remains `UNHEALTHY` until a valid successful observation. An unchanged URL preserves the revision and health evidence.
 
 ### `changeCheckInterval(...)`
 
@@ -422,7 +421,7 @@ Changes the configured monitoring interval.
 Rules:
 
 - Interval must be positive.
-- The application scheduler must eventually respect the service-specific interval.
+- An actual interval change advances the monitoring revision and preserves health and failure counts. Scheduling uses the new interval.
 
 ### `recordSuccessfulCheck()`
 
@@ -446,7 +445,7 @@ Records one failed health check.
 Required effect:
 
 ```text
-consecutiveFailures += 1
+consecutiveFailures = min(consecutiveFailures + 1, integer limit)
 ```
 
 Health status follows the failure-state rules defined below.
@@ -457,7 +456,7 @@ The method does not directly create incidents.
 
 Enables monitoring eligibility.
 
-Services start active. Activation and deactivation preserve health status and the failure count.
+Services start active. Activation and deactivation preserve health status and the failure count. An actual transition advances the monitoring revision. Idempotent calls preserve the revision. Reactivation is eligible promptly after commit.
 
 Do not invent a reset policy.
 
@@ -1322,12 +1321,14 @@ This section defines the interaction between monitoring infrastructure, `Service
 
 ## 10.1 Scheduled Monitoring
 
+`monitoring` contains scheduling, HTTP checks, destination policy, and bounded execution. `application.monitoring` contains immutable snapshots, structured results, and the transactional processor. Monitoring is disabled by default and supports one monitoring instance. Polling defaults to one second. The scheduler submits the oldest due active services to eight workers by default with no queue, defers saturated work, and maintains one in-flight check per service. It measures the service interval from check completion and keeps scheduling metadata in memory.
+
 For each active service due for checking:
 
 1. Obtain service configuration.
-2. Perform an external health check.
-3. Interpret success, failure, timeout, or connection error.
-4. Apply the result to the Service entity.
+2. Recheck the snapshot against active configuration and perform the outbound check outside any database transaction.
+3. Classify the response or transport result. Policy blocks, invalid configuration, cancellation, capacity exhaustion, and unexpected errors are not health evidence.
+4. In a new transaction lock the Service row. Discard results for a missing or inactive service or a changed URL or revision. Apply valid observations through domain methods.
 5. Detect meaningful health transitions.
 6. Determine whether an unresolved incident exists.
 7. Create an incident or append an event when required.
@@ -1365,7 +1366,7 @@ Service.recordFailedCheck()
 Effects:
 
 ```text
-consecutiveFailures += 1
+consecutiveFailures = min(consecutiveFailures + 1, integer limit)
 ```
 
 When the count reaches three:
@@ -1413,7 +1414,7 @@ Resolved means:
 RESOLVED
 ```
 
-The monitoring milestone will enforce this through a Service-first transaction and a Flyway-managed PostgreSQL partial unique index over the unresolved statuses.
+The result processor locks Service first, then the unresolved Incident if needed. Flyway V4 enforces uniqueness independently with a PostgreSQL partial unique index over the unresolved statuses.
 
 ## 10.6 Monitoring Is Independent of Incident Ownership
 
@@ -1737,7 +1738,7 @@ Expected:
 - Existing incidents are not automatically resolved.
 - Existing reports and events remain intact.
 
-The exact treatment of pending/in-flight monitoring results requires an approved implementation policy.
+Workers recheck active configuration before starting HTTP. An already dispatched request can finish, but deactivation invalidates its snapshot. Reactivation does not make that result valid again.
 
 ## Workflow L — Optional Incident Report
 
@@ -1924,17 +1925,11 @@ Continued checks while the service stays `UNHEALTHY` create no replacement. A ne
 
 Expected:
 
-Reject invalid configuration before persisting it.
-
-Application/infrastructure validation must additionally address unsafe destinations in untrusted deployments.
+The domain rejects URLs that violate its HTTP/HTTPS syntax contract. The worker additionally rejects unsupported or unallowlisted destinations before HTTP and leaves recorded health unchanged.
 
 ## 12.15 Network Timeout
 
-A timeout is a health-check failure candidate.
-
-Its classification and retry/timeout handling must be defined consistently by the monitoring infrastructure.
-
-Do not confuse a technical failure to perform a check with an automatic incident lifecycle transition.
+A deadline expiry for a permitted check counts as one failed observation. Local deferral, cancellation, and configuration rejection do not affect health. Only health transitions can trigger incident workflow changes.
 
 ## 12.16 Service Deactivated During Incident
 
@@ -2211,11 +2206,11 @@ Application services own transaction boundaries. For incident creation and monit
 
 Spring Data JPA repository methods currently available:
 
-- `ServiceRepository.findAllByActiveTrue()`, filtered pagination, and `findByIdForUpdate(Long)`.
+- `ServiceRepository.findAllByActiveTrue()`, immutable active check snapshot queries, filtered pagination, and `findByIdForUpdate(Long)`.
 - `EngineerRepository.findByEmail(String)`, normalized identity existence checks, `findByIdForUpdate(long)`, and batched role fetch for paged results.
 - `IncidentRepository.findByIdForUpdate(Long)`, `findUnresolvedByServiceIdForUpdate(Long)`, and `findAllByServiceAffectedIdOrderByCreatedAtDesc(Long)`.
 
-The `ForUpdate` queries request pessimistic write locks within an active transaction. An empty result from the unresolved-incident query locks no incident row. During the monitoring milestone, add a Flyway-managed PostgreSQL partial unique index on the service foreign key for the `OPEN`, `ACKNOWLEDGED`, and `WORKING` statuses and verify concurrent transactions against PostgreSQL.
+The `ForUpdate` queries request pessimistic write locks within an active transaction. An empty result from the unresolved-incident query locks no incident row. The PostgreSQL partial unique index covers the service foreign key for `OPEN`, `ACKNOWLEDGED`, and `WORKING`; resolved history is unrestricted.
 
 ## 15.7 Persistence Tests
 
@@ -2233,7 +2228,7 @@ An in-memory JPA object graph alone does not prove mappings work.
 
 ## 15.8 Schema Evolution
 
-Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). Account for any preexisting duplicate unresolved incidents before the Phase 3 index.
+Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review.
 
 ---
 
@@ -2241,7 +2236,7 @@ Flyway owns schema changes and Hibernate validates mappings. V1 establishes the 
 
 The authentication milestone will implement Spring Security session authentication with the existing domain roles and approved permissions. Derive actor identity from the authenticated principal.
 
-The Phase 2 management APIs require an explicit local profile and loopback HTTP. They perform no monitoring requests and do not authorize callers based on stored role values or request headers.
+Management APIs require the explicit local profile and loopback HTTP. Registration and configuration requests do not perform outbound I/O or authorize callers based on stored roles or headers. Monitoring is separately opt-in and requires exact operator-approved endpoints. Internal endpoints use a separate trusted list. GET checks have a bounded deadline, reject redirects, avoid proxy credentials and cookies, and classify headers without reading bodies. Trust approved DNS names and enforce deployment egress restrictions because an address check does not bind the connection to that lookup.
 
 Important principles:
 
@@ -2393,21 +2388,9 @@ These may be useful future features, but they are not part of the focused MVP.
 
 The following must not be silently treated as finalized.
 
-## 19.1 Monitoring Implementation
+## 19.1 Monitoring Operations
 
-Decide:
-
-- Scheduler organization
-- Per-service scheduling strategy
-- HTTP client
-- Timeouts
-- Retries
-- Failure classification
-- Handling in-flight results during deactivation
-
-## 19.2 URL Changes and Health State
-
-Changing the URL currently preserves health and the failure count. Decide whether a new endpoint should reset that evidence and how to discard stale results from the old endpoint.
+The Phase 3 single-instance scheduler and stale-result rules are implemented. Configure operator-trusted endpoints and deployment egress before enabling monitoring. Arbitrary destination support and distributed scheduling remain outside v1.0.
 
 ## 19.3 Report and Authorization Policies
 
@@ -2419,7 +2402,7 @@ Agree on the incident and report endpoint contracts and how to expose them once 
 
 ## 19.5 Persistence Rollout
 
-Test concurrent updates under the approved Service-first lock order and establish migration handling for preexisting duplicate unresolved incidents before enforcing the partial unique index.
+Use the verified Flyway adoption and duplicate-remediation procedure for existing databases. Any repair of existing incident history requires operator review.
 
 ---
 
@@ -2427,7 +2410,7 @@ Test concurrent updates under the approved Service-first lock order and establis
 
 See [ROADMAP.md](ROADMAP.md) for approved milestones, deliverables, and exit criteria.
 
-The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. The scheduler, automatic incident creation, incident APIs, authentication, and frontend remain future milestones.
+The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Incident APIs, authentication, and frontend work remain future milestones.
 
 ---
 

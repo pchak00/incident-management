@@ -1,6 +1,6 @@
 # Incident Management Platform
 
-A Spring Boot modular monolith for monitoring services and managing incidents. The current implementation includes the domain model, PostgreSQL persistence, and local management APIs for services and engineers. [ROADMAP.md](ROADMAP.md) tracks the remaining v1.0 work.
+A Spring Boot modular monolith for monitoring services and managing incidents. The current implementation includes the domain model, PostgreSQL persistence, local management APIs, and opt-in HTTP health monitoring. [ROADMAP.md](ROADMAP.md) tracks the remaining v1.0 work.
 
 ## Local development
 
@@ -29,7 +29,7 @@ Set `DB_PASSWORD` in the application process environment and configure datasourc
 java -jar target/incident-management-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-management
 ```
 
-The app binds to loopback by default. The `local-management` profile enforces IPv4 loopback and enables the unauthenticated management routes at `http://127.0.0.1:8080`. Without that profile the management routes are absent. Keep this profile local and avoid forwarding or proxying the port. It accepts the local host and same-origin browser requests. A stored engineer role carries no authority until authentication is implemented. This milestone stores health-check URLs without contacting them.
+The app binds to loopback by default. The `local-management` profile enforces IPv4 loopback and enables the unauthenticated management routes at `http://127.0.0.1:8080`. Without that profile the management routes are absent. Keep this profile local and avoid forwarding or proxying the port. It accepts the local host and same-origin browser requests. A stored engineer role carries no authority until authentication is implemented. Service registration and updates store configuration without making outbound requests. The separately enabled scheduler performs health checks.
 
 ### Management endpoints
 
@@ -47,9 +47,39 @@ The app binds to loopback by default. The `local-management` profile enforces IP
 | `PUT /api/engineers/{id}/roles` | `{"roles":["ADMIN","RESPONDER"]}` or `{"roles":[]}` | 200 with replacement roles |
 
 - Lists accept zero-based `page` and `size` from 1 to 100, defaulting to 20. Sorting supports `id,asc` (default) and `id,desc`. Pages return `items`, `page`, `size`, `totalElements`, and `totalPages`. Service status accepts `UNKNOWN`, `HEALTHY`, `FAILING`, and `UNHEALTHY`.
-- Service registration defaults to an active service with a 30-second interval, `UNKNOWN` health, and zero failures. A service response includes its ID, configuration, activation flag, health status, and failure count. PATCH leaves omitted properties unchanged, rejects explicit nulls, and accepts an empty object as a no-op. URL and activation changes preserve prior health and failure evidence.
+- Service registration defaults to an active service with a 30-second interval, `UNKNOWN` health, and zero failures. A service response includes its ID, configuration, activation flag, health status, and failure count. PATCH leaves omitted properties unchanged, rejects explicit nulls, and accepts an empty object as a no-op. Activation and interval changes preserve health evidence. A changed URL clears unconfirmed observations and preserves a confirmed outage until the new endpoint succeeds.
 - Engineer responses include ID, name, position, email, and roles. Registration trims and lowercases email using `Locale.ROOT`, starts with an empty role set, and returns 409 for a duplicate identity. A role update replaces the whole set.
 - Request errors use `application/problem+json` with `type`, `title`, `status`, `detail`, and `instance`. Validation responses add `errors` with field and message. Expect 400 for invalid input, 404 for missing resources, and a generic 500 for unexpected failures.
+
+## Run monitoring
+
+Monitoring is disabled by default. For a local health endpoint you operate, enable the scheduler explicitly and allowlist that exact endpoint. The management profile below is optional if the service is already registered.
+
+```bash
+java -jar target/incident-management-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=local-management \
+  --incident.monitoring.enabled=true \
+  '--incident.monitoring.trusted-internal-endpoints[0]=http://127.0.0.1:9090/health'
+```
+
+Register the same URL through the service API. Use `incident.monitoring.allowed-endpoints` for approved public endpoints and `incident.monitoring.trusted-internal-endpoints` for specifically approved private or loopback endpoints. Enabled monitoring requires a nonempty allowlist. Both lists use exact URLs after canonicalizing scheme, host, default port, and the empty path. Paths are case-sensitive. Use simple ASCII paths. Query strings, URL credentials, fragments, wildcards, and ambiguous or escaped paths are unsupported.
+
+| Property under `incident.monitoring` | Default | Allowed range |
+|---|---|---|
+| `poll-delay` | `1s` | `100ms` to `30s` |
+| `workers` | `8` | 1 to 32 |
+| `connection-timeout` | `2s` | `100ms` to `10s` |
+| `request-deadline` | `5s` | `100ms` to `30s` |
+
+Run **one monitoring instance** per installation. The scheduler uses in-memory timing, one in-flight check per service, and a zero-queue worker pool. Services become eligible at startup, registration, or reactivation, and wait for the configured interval after a completed check. The oldest due checks are submitted first. Capacity shortages defer work. Database health, incidents, and timelines survive a restart.
+
+The Java HTTP client uses GET, normal TLS verification, and a direct connection without proxy, cookies, credentials, or redirects. It closes the response body as soon as headers arrive. HTTP 2xx succeeds. Other HTTP statuses and connection, DNS, TLS, deadline, and network I/O failures count as failed observations. Blocked or invalid destinations, cancellation, local capacity shortages, and internal errors leave health unchanged.
+
+The policy checks resolved addresses before each request and blocks link-local, metadata, and other disallowed address ranges. An approved DNS name must be controlled and trusted by the operator. The Java HTTP client can resolve the name again, so the address check does not prevent DNS rebinding on its own. Restrict outbound network traffic at deployment to the intended destinations and keep arbitrary internet URLs outside the v1.0 monitoring model. [OWASP SSRF prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
+
+The processor rechecks activation, URL, and revision under a Service row lock after network execution. An already dispatched request may finish after a configuration change, but its stale result cannot change health or incident history. The third consecutive failure opens an incident with `CREATED`. Recovery and renewed outages append events to the unresolved incident. Manual resolution during continuous failure does not create an immediate replacement.
+
+Micrometer records check attempts, result categories, stale results, deferrals, active workers, latency, and incident creation with bounded labels. Logs record incident creation and unexpected failures without logging endpoint URLs or response bodies.
 
 ## Adopt Flyway on an existing database
 
@@ -67,7 +97,21 @@ Fresh databases run the migrations automatically. For a database previously mana
    ) AS duplicate_identities;
    ```
 
-4. After verifying V1 equivalence, run an explicit Flyway `baseline` at version `1` on the restored database, then `migrate` and `validate`. Start the application against that restore and verify row counts, reports, and management reads before repeating the reviewed procedure on the intended database. Baseline records the verified starting point. It does not create or repair the V1 schema. Keep automatic baselining disabled. [Flyway baseline reference](https://documentation.red-gate.com/flyway/reference/commands/baseline)
+4. Review unresolved incident conflicts using the procedure below. After verifying V1 equivalence, run an explicit Flyway `baseline` at version `1` on the restored database, then `migrate` and `validate`. Start the application against that restore and verify row counts, reports, and management reads before repeating the reviewed procedure on the intended database. Baseline records the verified starting point. It does not create or repair the V1 schema. Keep automatic baselining disabled. [Flyway baseline reference](https://documentation.red-gate.com/flyway/reference/commands/baseline)
+
+### Reconcile unresolved incidents before V4
+
+V3 adds `monitoring_revision` with an initial value of zero. V4 deliberately fails if a service already has multiple `OPEN`, `ACKNOWLEDGED`, or `WORKING` incidents. Run this diagnostic on the restored database before upgrading.
+
+```sql
+SELECT service_id, array_agg(id ORDER BY created_at, id) AS incident_ids
+FROM incidents
+WHERE status IN ('OPEN', 'ACKNOWLEDGED', 'WORKING')
+GROUP BY service_id
+HAVING count(*) > 1;
+```
+
+With the incident owners, identify the valid active incident and reconcile the others through an authorized, audited procedure that preserves history and observes the incident lifecycle. Verify the diagnostic returns no rows before retrying Flyway. The index permits any number of resolved incidents.
 
 ## Rotate an existing development database password
 
