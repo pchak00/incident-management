@@ -15,7 +15,10 @@ public interface EngineerRepository extends JpaRepository<Engineer, Long> {
     Optional<Engineer> findByEmail(String email);
 
     @Query(value = """
-            select exists (select 1 from engineers where lower(btrim(email)) = lower(btrim(:email)))
+            select exists (
+                select 1 from engineers
+                where lower(btrim(email) collate "und-x-icu") = lower(btrim(:email) collate "und-x-icu")
+            )
             """, nativeQuery = true)
     boolean existsByEmailIdentity(@Param("email") String email);
 

@@ -57,6 +57,21 @@ class EngineerManagementTest {
     }
 
     @Test
+    void recognizesAnExistingIdentityWithUnicodeCaseMapping() {
+        jdbc.update("""
+                INSERT INTO engineers (engineer_name, engineer_position, email)
+                VALUES ('Alex', 'Engineer', ?)
+                """, "\u0130@example.com");
+
+        assertEquals(ManagementException.Kind.DUPLICATE_EMAIL, assertThrows(ManagementException.class,
+                () -> management.register("Other", "Engineer", "i\u0307@example.com")).kind());
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO engineers (engineer_name, engineer_position, email)
+                VALUES ('Other', 'Engineer', ?)
+                """, "i\u0307@example.com"));
+    }
+
+    @Test
     void translatesAnActualUniqueIndexRaceToADuplicateConflict() throws Exception {
         var transaction = new TransactionTemplate(transactionManager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
