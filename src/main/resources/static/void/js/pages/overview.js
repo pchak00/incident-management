@@ -36,7 +36,7 @@ export function overview(ctx) {
       const metric = (label, value, color = "") =>
         el("div", {}, el("span", { class: `metric ${color}` }, String(value).padStart(2, "0")),
           el("span", { class: "metric-label" }, label));
-      const serviceList = services.items.length ? el("ul", { class: "list" },
+      const serviceList = services.items.length ? el("ul", { class: "list overview-service-list" },
         services.items.map(service => el("li", {},
           el("div", { class: "line" }, status(service.active ? service.status : "INACTIVE",
             el("span", { class: "service-label" }, service.serviceName)),
@@ -59,7 +59,7 @@ export function overview(ctx) {
       el("div", { class: "split" },
         section("Service health", "services", serviceList,
           el("div", { class: "summary-list" },
-            muted(`Showing ${services.items.length} of ${services.totalElements} registered · ${inactive} inactive`),
+            muted(`${services.totalElements} registered · ${inactive} inactive`),
             muted(`Active: ${healthy} healthy · ${failing} failing · ${unhealthy} unhealthy · ${unknown} unknown`))),
         section("Active incidents", "incidents", incidentList)));
     },

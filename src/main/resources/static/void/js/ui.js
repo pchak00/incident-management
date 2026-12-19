@@ -38,8 +38,14 @@ export function time(value, options = { dateStyle: "medium", timeStyle: "short" 
     new Intl.DateTimeFormat(undefined, options).format(new Date(value)));
 }
 
+let fieldSequence = 0;
+
 export function field(label, control, help) {
-  return el("label", {}, label, control, help ? el("span", { class: "meta" }, help) : null);
+  const id = `field-${++fieldSequence}`;
+  control.id = id;
+  if (help) control.setAttribute("aria-describedby", `${id}-help`);
+  return el("div", { class: "field" }, el("label", { for: id }, label), control,
+    help ? el("span", { class: "meta", id: `${id}-help` }, help) : null);
 }
 
 export function input(name, attrs = {}) {

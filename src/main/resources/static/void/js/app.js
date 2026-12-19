@@ -80,7 +80,7 @@ function renderRoute(focus = false) {
   const issue = el("div", { class: "view-error" });
   const notice = el("p", { class: "operation-notice", role: "status" });
   const loading = el("p", { class: "meta", role: "status", hidden: !view.load }, "Loading…");
-  const main = el("main", { class: "workspace", id: "content", tabindex: "-1" },
+  const main = el("main", { class: id ? "workspace incident-workspace" : "workspace", id: "content", tabindex: "-1" },
     el("div", { class: "workspace-top" }, sync), notice, issue, view.node, loading);
   const skip = el("a", { class: "skip", href: "#content", onclick: event => {
     event.preventDefault();
