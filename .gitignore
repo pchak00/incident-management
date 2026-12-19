@@ -32,5 +32,9 @@ build/
 ### VS Code ###
 .vscode/
 
+### Local environment credentials ###
+/.env
+/credentials.env
+
 ### Local Codex instructions ###
 /AGENTS.md
