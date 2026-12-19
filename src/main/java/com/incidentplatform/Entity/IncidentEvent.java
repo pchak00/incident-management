@@ -68,14 +68,15 @@ public class IncidentEvent {
         );
     }
 
-    static IncidentEvent leadAssigned(Incident incident, Engineer engineer) {
-        checkArgument(engineer != null, "Lead engineer cannot be null");
+    static IncidentEvent leadAssigned(Incident incident, Engineer assignedBy, Engineer leadEngineer) {
+        checkArgument(assignedBy != null, "Assigning engineer cannot be null");
+        checkArgument(leadEngineer != null, "Lead engineer cannot be null");
         return new IncidentEvent(
                 IncidentEventType.LEAD_ASSIGNED,
                 incident,
-                engineer,
+                assignedBy,
                 Instant.now(),
-                engineer.getEngineerName() + " assigned as incident lead"
+                leadEngineer.getEngineerName() + " assigned as incident lead"
         );
     }
 

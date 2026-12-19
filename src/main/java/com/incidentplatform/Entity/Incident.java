@@ -96,12 +96,13 @@ public class Incident {
         addEvent(event);
     }
 
-    public void assignEngineer(Engineer engineer) {
-        checkArgument(engineer != null, "Lead engineer cannot be null");
+    public void assignEngineer(Engineer assignedBy, Engineer leadEngineer) {
+        checkArgument(assignedBy != null, "Assigning engineer cannot be null");
+        checkArgument(leadEngineer != null, "Lead engineer cannot be null");
         requireStatus(IncidentStatusType.ACKNOWLEDGED, "Only an acknowledged incident can receive a lead");
 
-        IncidentEvent event = IncidentEvent.leadAssigned(this, engineer);
-        leadEngineerAssigned = engineer;
+        IncidentEvent event = IncidentEvent.leadAssigned(this, assignedBy, leadEngineer);
+        leadEngineerAssigned = leadEngineer;
         status = IncidentStatusType.WORKING;
         addEvent(event);
     }

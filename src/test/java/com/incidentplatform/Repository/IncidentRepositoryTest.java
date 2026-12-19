@@ -76,7 +76,7 @@ class IncidentRepositoryTest {
         Engineer engineer = persistedEngineer();
         Incident resolvedIncident = new Incident(service, "Previous payment outage");
         resolvedIncident.acknowledgeIncident(engineer);
-        resolvedIncident.assignEngineer(engineer);
+        resolvedIncident.assignEngineer(engineer, engineer);
         resolvedIncident.resolve(engineer);
         incidentRepository.saveAndFlush(resolvedIncident);
         entityManager.clear();

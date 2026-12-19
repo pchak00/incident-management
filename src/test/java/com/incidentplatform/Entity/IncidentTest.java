@@ -49,7 +49,7 @@ class IncidentTest {
         assertNull(incident.getLeadEngineerAssigned());
         assertNull(incident.getResolvedAt());
 
-        incident.assignEngineer(alex);
+        incident.assignEngineer(sarah, alex);
         assertEquals(IncidentStatusType.WORKING, incident.getStatus());
         assertSame(sarah, incident.getAcknowledgedBy());
         assertSame(alex, incident.getLeadEngineerAssigned());
@@ -71,12 +71,36 @@ class IncidentTest {
     }
 
     @Test
+    void recordsTheAdministratorWhoAssignedAnotherEngineerAsLead() {
+        Incident incident = incident();
+        Engineer administrator = engineer("Sarah", "sarah@example.com");
+        administrator.addRole(EngineerRole.ADMIN);
+        Engineer responder = engineer("Alex", "alex@example.com");
+        responder.addRole(EngineerRole.RESPONDER);
+        incident.acknowledgeIncident(responder);
+
+        assertThrows(IllegalArgumentException.class, () -> incident.assignEngineer(null, responder));
+        assertThrows(IllegalArgumentException.class, () -> incident.assignEngineer(administrator, null));
+        assertEquals(IncidentStatusType.ACKNOWLEDGED, incident.getStatus());
+        assertNull(incident.getLeadEngineerAssigned());
+        assertEventTypes(incident, IncidentEventType.CREATED, IncidentEventType.ACKNOWLEDGED);
+
+        incident.assignEngineer(administrator, responder);
+
+        assertEquals(IncidentStatusType.WORKING, incident.getStatus());
+        assertSame(responder, incident.getLeadEngineerAssigned());
+        assertEventTypes(incident, IncidentEventType.CREATED, IncidentEventType.ACKNOWLEDGED,
+                IncidentEventType.LEAD_ASSIGNED);
+        assertSame(administrator, incident.getActivityTimeline().get(2).getPerformedBy());
+    }
+
+    @Test
     void preventsInvalidLifecycleTransitions() {
         Incident incident = incident();
         Engineer engineer = engineer("Sarah", "sarah@example.com");
 
         assertThrows(IllegalStateException.class,
-                () -> incident.assignEngineer(engineer));
+                () -> incident.assignEngineer(engineer, engineer));
         assertThrows(IllegalStateException.class,
                 () -> incident.resolve(engineer));
         assertEquals(IncidentStatusType.OPEN, incident.getStatus());
@@ -88,9 +112,9 @@ class IncidentTest {
         assertEquals(IncidentStatusType.ACKNOWLEDGED, incident.getStatus());
         assertEventTypes(incident, IncidentEventType.CREATED, IncidentEventType.ACKNOWLEDGED);
 
-        incident.assignEngineer(engineer);
+        incident.assignEngineer(engineer, engineer);
         assertThrows(IllegalStateException.class,
-                () -> incident.assignEngineer(engineer));
+                () -> incident.assignEngineer(engineer, engineer));
         assertEquals(IncidentStatusType.WORKING, incident.getStatus());
         assertEventTypes(
                 incident,
@@ -126,7 +150,7 @@ class IncidentTest {
         assertNull(incident.getActivityTimeline().get(1).getPerformedBy());
 
         incident.acknowledgeIncident(engineer);
-        incident.assignEngineer(engineer);
+        incident.assignEngineer(engineer, engineer);
         incident.resolve(engineer);
         assertThrows(IllegalStateException.class, incident::recordServiceRecovery);
 
@@ -145,7 +169,7 @@ class IncidentTest {
         Incident incidentWithoutHealthEvents = incident();
         Engineer engineer = engineer("Sarah", "sarah@example.com");
         incidentWithoutHealthEvents.acknowledgeIncident(engineer);
-        incidentWithoutHealthEvents.assignEngineer(engineer);
+        incidentWithoutHealthEvents.assignEngineer(engineer, engineer);
         incidentWithoutHealthEvents.resolve(engineer);
 
         assertThrows(IllegalStateException.class, incidentWithoutHealthEvents::recordServiceRecovery);
@@ -161,7 +185,7 @@ class IncidentTest {
         Incident incidentWithRecovery = incident();
         incidentWithRecovery.recordServiceRecovery();
         incidentWithRecovery.acknowledgeIncident(engineer);
-        incidentWithRecovery.assignEngineer(engineer);
+        incidentWithRecovery.assignEngineer(engineer, engineer);
         incidentWithRecovery.resolve(engineer);
 
         assertThrows(IllegalStateException.class, incidentWithRecovery::recordServiceRecovery);
@@ -208,7 +232,7 @@ class IncidentTest {
         Engineer engineer = engineer("Sarah", "sarah@example.com");
 
         incident.acknowledgeIncident(engineer);
-        incident.assignEngineer(engineer);
+        incident.assignEngineer(engineer, engineer);
         incident.resolve(engineer);
 
         assertEquals(HealthStatus.UNHEALTHY, service.getStatus());
