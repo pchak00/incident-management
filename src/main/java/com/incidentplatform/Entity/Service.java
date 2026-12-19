@@ -21,15 +21,16 @@ public class Service {
 
     public static final int DEFAULT_CHECK_INTERVAL_SECONDS = 30;
     public static final int FAILURE_THRESHOLD = 3;
+    public static final int CONFIGURATION_TEXT_MAX_LENGTH = 255;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = CONFIGURATION_TEXT_MAX_LENGTH)
     private String serviceName;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = CONFIGURATION_TEXT_MAX_LENGTH)
     private String serviceUrl;
 
     @Column(nullable = false)
@@ -165,7 +166,10 @@ public class Service {
 
     private static String requireNonBlank(String value, String fieldName) {
         checkArgument(isNonBlank(value), "%s cannot be blank", fieldName);
-        return value.trim();
+        String trimmed = value.trim();
+        checkArgument(trimmed.length() <= CONFIGURATION_TEXT_MAX_LENGTH,
+                "%s must be at most %s characters", fieldName, CONFIGURATION_TEXT_MAX_LENGTH);
+        return trimmed;
     }
 
     private static String requireValidHealthCheckUrl(String serviceUrl) {
