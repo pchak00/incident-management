@@ -35,6 +35,3 @@ build/
 ### Local environment credentials ###
 /.env
 /credentials.env
-
-### Local Codex instructions ###
-/AGENTS.md

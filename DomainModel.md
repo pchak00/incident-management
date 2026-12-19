@@ -1,6 +1,14 @@
 ## Domain Model
 
-### Here is my domain model
+### Entities and relationships
+
+| Entity | Responsibility |
+|---|---|
+| `Service` | Owns monitoring configuration, activation, health status, and consecutive failures. |
+| `Engineer` | Holds a durable human identity and independent `RESPONDER` and `ADMIN` roles. |
+| `Incident` | Owns acknowledgement, lead assignment, manual resolution, timeline, and the optional report. |
+| `IncidentEvent` | Records an immutable timeline entry and its human performer when applicable. |
+| `IncidentReport` | Holds editable report content, original author, and creation and update timestamps. |
 
 ```mermaid
 classDiagram
@@ -45,12 +53,13 @@ classDiagram
         -IncidentReport report
         -IncidentStatusType status
         
-        +addEvent(IncidentEvent event) void
+        -addEvent(IncidentEvent event) void
+        +getActivityTimeline() List~IncidentEvent~
         +acknowledgeIncident(Engineer engineer) void
-        +assignEngineer(Engineer engineer) void
+        +assignEngineer(Engineer assignedBy, Engineer leadEngineer) void
         +recordServiceRecovery() void
         +recordServiceOutage() void
-        +attachReport(IncidentReport report) void
+        +createReport(Engineer author, String content) IncidentReport
         +resolve(Engineer engineer) void
     }
     
@@ -62,7 +71,7 @@ classDiagram
         -Incident createdFrom
         -Engineer createdBy
         
-        +writeReport(String report)
+        +writeReport(String report) void
     }
     
     class IncidentEvent {
@@ -119,3 +128,19 @@ classDiagram
     HealthStatus -- Service
     IncidentEventType -- IncidentEvent
 ```
+
+### Service health
+
+Services start active, with a default check interval of 30 seconds, `UNKNOWN` health, and zero failures. The first consecutive failure gives `UNKNOWN`, the second gives `FAILING`, and the third and subsequent failures give `UNHEALTHY`. A success gives `HEALTHY` and clears the failure count. URL changes and activation changes currently preserve health evidence.
+
+### Incident timeline
+
+New incidents start `OPEN` with a system-generated `CREATED` event. Acknowledgement moves the incident to `ACKNOWLEDGED`. Lead assignment moves it to `WORKING`, stores the assignee as lead, and records the assigning engineer as the `LEAD_ASSIGNED` event's performer. Manual resolution records the resolving engineer and moves the incident to `RESOLVED`, even if the service is unhealthy. Callers receive a read-only timeline, which is ordered by timestamp and ID when loaded from PostgreSQL.
+
+An unresolved incident can record `CREATED → SERVICE_RECOVERED → SERVICE_UNHEALTHY → SERVICE_RECOVERED` and continue alternating as genuine transitions occur. Duplicate observations leave the timeline as it was. The aggregate checks the last recorded recovery or outage. The planned monitoring application service detects the actual status transition. After manual resolution during a continuous outage, a replacement incident requires a later qualifying transition into `UNHEALTHY`.
+
+`Incident.createReport(author, content)` creates and attaches the optional report. `IncidentReport.writeReport(content)` updates content and `updatedAt` while preserving the originating incident and author. Report edit permissions and post-resolution rules are open.
+
+### Persistence
+
+Spring Data JPA repositories are implemented for `Service`, `Engineer`, and `Incident`. They provide active-service lookup, engineer lookup by email, incident history by service, and pessimistic write queries for services and incidents. Application-owned transactions, Service-first locking for incident creation, and a Flyway-managed PostgreSQL partial unique index will enforce the one-unresolved-incident invariant in the monitoring milestone. See [AGENTS.md](AGENTS.md#156-monitoring-lock-order-and-repository-baseline) for method names and transaction rules.
