@@ -2,10 +2,12 @@ package com.incidentplatform.Repository;
 
 import com.incidentplatform.Entity.Engineer;
 import com.incidentplatform.Entity.EngineerRole;
+import com.incidentplatform.support.PostgresTestConfiguration;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Set;
@@ -14,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
+@Import(PostgresTestConfiguration.class)
 @Transactional
 class EngineerRepositoryTest {
 

@@ -2,11 +2,13 @@ package com.incidentplatform.Repository;
 
 import com.incidentplatform.Entity.HealthStatus;
 import com.incidentplatform.Entity.Service;
+import com.incidentplatform.support.PostgresTestConfiguration;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Import(PostgresTestConfiguration.class)
 @Transactional
 class ServiceRepositoryTest {
 
