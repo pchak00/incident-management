@@ -1,6 +1,7 @@
 package com.incidentplatform.Repository;
 
 import com.incidentplatform.Entity.Engineer;
+import com.incidentplatform.Entity.AuthenticationAccount;
 import com.incidentplatform.Entity.Incident;
 import com.incidentplatform.Entity.Service;
 import com.incidentplatform.support.PostgresTestConfiguration;
@@ -25,6 +26,27 @@ class DomainSchemaTest {
     @Autowired ServiceRepository services;
     @Autowired EngineerRepository engineers;
     @Autowired IncidentRepository incidents;
+    @Autowired AuthenticationAccountRepository accounts;
+
+    @Test
+    void migratesAccountOwnershipAndRoundTripsCredentialRevisions() {
+        var engineer = engineers.save(new Engineer("Operator", "Engineer", "operator@example.com"));
+        String firstHash = "$2a$10$" + "A".repeat(53);
+        String secondHash = "$2a$10$" + "B".repeat(53);
+        var account = accounts.saveAndFlush(new AuthenticationAccount(engineer, firstHash));
+        assertEquals(engineer.getId(), account.getEngineerId());
+        assertEquals(0L, account.credentialRevision());
+        account.replacePasswordHash(secondHash);
+        accounts.flush();
+        entityManager.clear();
+
+        var stored = accounts.findByEmailIdentity("OPERATOR@example.com").orElseThrow();
+        assertEquals(engineer.getId(), stored.getEngineerId());
+        assertEquals(1L, stored.credentialRevision());
+        assertEquals(secondHash, stored.passwordHash());
+        assertEquals(false, jdbc.queryForObject(
+                "SELECT bootstrap_completed FROM authentication_state WHERE id = 1", Boolean.class));
+    }
 
     @Test
     void validatesTheMigratedSchemaAndRoundTripsReportContent() {
