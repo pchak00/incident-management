@@ -13,6 +13,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -20,6 +21,7 @@ import static com.google.common.base.Preconditions.checkState;
 @Entity
 @Table(name = "incident_reports")
 public class IncidentReport {
+    public static final int CONTENT_MAX_LENGTH = 20_000;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -49,23 +51,23 @@ public class IncidentReport {
     IncidentReport(Incident createdFrom, Engineer createdBy, String report) {
         checkArgument(createdFrom != null, "Incident cannot be null");
         checkArgument(createdBy != null, "Report author cannot be null");
-        String validReport = requireNonBlank(report, "Report content");
+        String validReport = requireValidContent(report);
 
         this.createdFrom = createdFrom;
         this.createdBy = createdBy;
         this.report = validReport;
-        this.createdAt = Instant.now();
+        this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         this.updatedAt = createdAt;
         checkInvariant();
     }
 
     public void writeReport(String report) {
         checkInvariant();
-        String validReport = requireNonBlank(report, "Report content");
-        Instant updateTime = Instant.now();
+        String validReport = requireValidContent(report);
+        Instant updateTime = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         this.report = validReport;
-        this.updatedAt = updateTime;
+        this.updatedAt = updateTime.isAfter(updatedAt) ? updateTime : updatedAt.plus(1, ChronoUnit.MICROS);
         checkInvariant();
     }
 
@@ -102,8 +104,10 @@ public class IncidentReport {
         checkState(!updatedAt.isBefore(createdAt), "Report update time cannot precede its creation time");
     }
 
-    private static String requireNonBlank(String value, String fieldName) {
-        checkArgument(isNonBlank(value), "%s cannot be blank", fieldName);
+    private static String requireValidContent(String value) {
+        checkArgument(isNonBlank(value), "Report content cannot be blank");
+        checkArgument(value.length() <= CONTENT_MAX_LENGTH,
+                "Report content must be at most %s characters", CONTENT_MAX_LENGTH);
         return value.trim();
     }
 

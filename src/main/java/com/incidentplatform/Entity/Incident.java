@@ -88,7 +88,7 @@ public class Incident {
 
     public void acknowledgeIncident(Engineer engineer) {
         checkArgument(engineer != null, "Acknowledging engineer cannot be null");
-        requireStatus(IncidentStatusType.OPEN, "Only an open incident can be acknowledged");
+        checkState(canAcknowledge(), "Only an open incident can be acknowledged");
 
         IncidentEvent event = IncidentEvent.acknowledged(this, engineer);
         acknowledgedBy = engineer;
@@ -99,7 +99,7 @@ public class Incident {
     public void assignEngineer(Engineer assignedBy, Engineer leadEngineer) {
         checkArgument(assignedBy != null, "Assigning engineer cannot be null");
         checkArgument(leadEngineer != null, "Lead engineer cannot be null");
-        requireStatus(IncidentStatusType.ACKNOWLEDGED, "Only an acknowledged incident can receive a lead");
+        checkState(canAssignLead(), "Only an acknowledged incident can receive a lead");
 
         IncidentEvent event = IncidentEvent.leadAssigned(this, assignedBy, leadEngineer);
         leadEngineerAssigned = leadEngineer;
@@ -139,7 +139,7 @@ public class Incident {
 
     public void resolve(Engineer engineer) {
         checkArgument(engineer != null, "Resolving engineer cannot be null");
-        requireStatus(IncidentStatusType.WORKING, "Only a working incident can be resolved");
+        checkState(canResolve(), "Only a working incident can be resolved");
         checkState(leadEngineerAssigned != null, "A working incident must have an assigned lead");
 
         Instant resolutionTime = Instant.now();
@@ -197,8 +197,16 @@ public class Incident {
         checkInvariant();
     }
 
-    private void requireStatus(IncidentStatusType requiredStatus, String message) {
-        checkState(status == requiredStatus, message);
+    public boolean canAcknowledge() {
+        return status == IncidentStatusType.OPEN;
+    }
+
+    public boolean canAssignLead() {
+        return status == IncidentStatusType.ACKNOWLEDGED;
+    }
+
+    public boolean canResolve() {
+        return status == IncidentStatusType.WORKING;
     }
 
     private IncidentEventType lastServiceHealthEventType() {

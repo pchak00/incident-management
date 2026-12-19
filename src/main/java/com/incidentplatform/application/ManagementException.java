@@ -1,7 +1,7 @@
 package com.incidentplatform.application;
 
 public final class ManagementException extends RuntimeException {
-    public enum Kind { INVALID_INPUT, NOT_FOUND, DUPLICATE_EMAIL }
+    public enum Kind { INVALID_INPUT, NOT_FOUND, DUPLICATE_EMAIL, CONFLICT, UNAUTHENTICATED, FORBIDDEN }
 
     private final Kind kind;
 
@@ -24,5 +24,17 @@ public final class ManagementException extends RuntimeException {
 
     public static ManagementException duplicateEmail() {
         return new ManagementException(Kind.DUPLICATE_EMAIL, "An engineer with that email already exists.");
+    }
+
+    public static ManagementException conflict(String message) {
+        return new ManagementException(Kind.CONFLICT, message);
+    }
+
+    public static ManagementException unauthenticated() {
+        return new ManagementException(Kind.UNAUTHENTICATED, "An authenticated engineer is required.");
+    }
+
+    public static ManagementException forbidden(String message) {
+        return new ManagementException(Kind.FORBIDDEN, message);
     }
 }

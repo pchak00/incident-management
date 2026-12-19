@@ -34,6 +34,9 @@ class ManagementProblems extends ResponseEntityExceptionHandler {
             case INVALID_INPUT -> problem(HttpStatus.BAD_REQUEST, "invalid-input", ex.getMessage());
             case NOT_FOUND -> problem(HttpStatus.NOT_FOUND, "not-found", ex.getMessage());
             case DUPLICATE_EMAIL -> problem(HttpStatus.CONFLICT, "duplicate-email", ex.getMessage());
+            case CONFLICT -> problem(HttpStatus.CONFLICT, "conflict", ex.getMessage());
+            case UNAUTHENTICATED -> problem(HttpStatus.UNAUTHORIZED, "unauthenticated", ex.getMessage());
+            case FORBIDDEN -> problem(HttpStatus.FORBIDDEN, "forbidden", ex.getMessage());
         };
     }
 
