@@ -36,6 +36,22 @@ public class IncidentAuthorization {
         return actor;
     }
 
+    public void lockAdministrator() {
+        long actorId = requireCallerId();
+        Engineer actor = engineers.findByIdForUpdate(actorId).orElseThrow(ManagementException::unauthenticated);
+        requireAdministrator(actor);
+    }
+
+    public Engineer lockAdministratorAndTarget(long targetId, String resource) {
+        long actorId = requireCallerId();
+        var locked = engineers.findAllByIdForUpdate(List.of(actorId, targetId));
+        Engineer actor = locked.stream().filter(engineer -> engineer.getId() == actorId).findFirst()
+                .orElseThrow(ManagementException::unauthenticated);
+        requireAdministrator(actor);
+        return locked.stream().filter(engineer -> engineer.getId() == targetId).findFirst()
+                .orElseThrow(() -> ManagementException.notFound(resource));
+    }
+
     Assignment lockAssignment(long actorId, long assigneeId) {
         // PostgreSQL acquires both Engineer locks in ascending ID order, after the Incident lock.
         var locked = engineers.findAllByIdForUpdate(List.of(actorId, assigneeId));
@@ -55,6 +71,12 @@ public class IncidentAuthorization {
 
     static boolean isAdmin(Engineer engineer) {
         return engineer.getRoles().contains(EngineerRole.ADMIN);
+    }
+
+    private static void requireAdministrator(Engineer engineer) {
+        if (!isAdmin(engineer)) {
+            throw ManagementException.forbidden("This operation requires ADMIN.");
+        }
     }
 
     private static boolean canRespond(Engineer engineer) {
