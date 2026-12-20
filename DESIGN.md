@@ -2,7 +2,7 @@
 
 Version 1.1 · Approved visual direction · Phase 6.1 polish
 
-This file defines the visual source of truth for void., a self-hosted incident management and service monitoring platform. `AGENTS.md` remains authoritative for domain rules, authorization, testing, and engineering workflow. This file does not authorize implementation or change backend business rules. Reference PNGs depict illustrative states, not real production data.
+This file defines the visual source of truth for void., a self-hosted incident management and service monitoring platform. The [domain model](DomainModel.md) and [developer reference](docs/development.md) describe backend behavior, authorization, and testing. Reference PNGs depict illustrative states, not real production data.
 
 ## 1. Identity
 

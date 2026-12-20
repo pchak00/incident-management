@@ -1,6 +1,6 @@
 # void. / design handoff v1.0
 
-Approved frontend visual identity for the incident management platform. This package is a design specification and asset library, **not an implemented application and not a Codex task prompt**.
+Approved frontend visual identity for void. The handoff includes the visual contract, reference mockups, and brand assets.
 
 ## Files
 
