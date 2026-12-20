@@ -1,3 +1,11 @@
+function present(children) {
+  return children.flat(Infinity).filter(child => child != null);
+}
+
+export function replace(element, ...children) {
+  element.replaceChildren(...present(children));
+}
+
 export function el(tag, attributes = {}, ...children) {
   const element = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
@@ -6,7 +14,7 @@ export function el(tag, attributes = {}, ...children) {
     else if (value === true) element.setAttribute(name, "");
     else element.setAttribute(name, value);
   }
-  element.append(...children.flat(Infinity).filter(child => child != null));
+  element.append(...present(children));
   return element;
 }
 

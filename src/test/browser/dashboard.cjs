@@ -44,6 +44,11 @@ async function submit(page, name) {
   }
 }
 
+async function assertNoAbsentText(page) {
+  const text = await page.locator("main").innerText();
+  assert.doesNotMatch(text, /(?:^|\n)\s*(?:null|undefined)\s*(?:\n|$)/);
+}
+
 async function dashboard() {
   const directory = await mkdtemp(join(tmpdir(), "void-browser-"));
   let healthy = true;
@@ -126,6 +131,19 @@ async function dashboard() {
     await theme(admin).click();
 
     await login(admin, "operator@example.org", adminPassword);
+    const textNodes = await admin.evaluate(async () => {
+      const { el, replace } = await import("/void/js/ui.js");
+      const target = el("div", {}, [null, undefined, 0]);
+      const initial = target.textContent;
+      replace(target, null, [undefined, "", 0, false, el("span", {}, "null and undefined")]);
+      return [initial, ...Array.from(target.childNodes, child => child.textContent)];
+    });
+    assert.deepEqual(textNodes, ["0", "", "0", "false", "null and undefined"]);
+    for (const [title, label] of [["Services", "services"], ["Incidents", "incidents"]]) {
+      await admin.getByRole("link", { name: title, exact: true }).click();
+      await admin.getByText(`No ${label} match these filters.`, { exact: true }).waitFor();
+      await assertNoAbsentText(admin);
+    }
     await admin.getByRole("link", { name: "Engineers", exact: true }).click();
     await admin.getByRole("button", { name: "+ New engineer", exact: true }).click();
     await admin.getByRole("dialog").getByLabel("Name").fill("Alex Morgan");
@@ -157,6 +175,12 @@ async function dashboard() {
     await admin.getByLabel("Check interval (seconds)").fill("1");
     await submit(admin, "Register service");
     await admin.getByRole("cell", { name: "Healthy", exact: true }).waitFor();
+    await admin.getByRole("button", { name: "Failing", exact: true }).click();
+    await admin.getByText("No services match these filters.", { exact: true }).waitFor();
+    await assertNoAbsentText(admin);
+    await admin.getByRole("button", { name: "All", exact: true }).click();
+    await admin.getByText("1–1 of 1 services", { exact: true }).waitFor();
+    assert.equal(await admin.getByRole("navigation", { name: "services pagination" }).count(), 0);
     for (const name of ["Identity service", "Orders API", "Notifications", "Storage"]) {
       await admin.getByRole("button", { name: "+ New service", exact: true }).click();
       await admin.getByLabel("Service name").fill(name);
@@ -193,6 +217,8 @@ async function dashboard() {
 
     const route = (await incident.getAttribute("href")).slice(1);
     await incident.click();
+    await responder.getByText("Incident created", { exact: true }).first().waitFor();
+    await assertNoAbsentText(responder);
     await responder.getByRole("button", { name: "Acknowledge incident" }).click();
     await submit(responder, "Acknowledge incident");
     await responder.getByText("Incident acknowledged", { exact: true }).waitFor();
@@ -216,6 +242,7 @@ async function dashboard() {
     await resolve.click();
     await submit(responder, "Resolve incident");
     await responder.getByText("Incident resolved", { exact: true }).last().waitFor();
+    await assertNoAbsentText(responder);
     await responder.getByRole("button", { name: "+ Write report" }).click();
     await responder.getByRole("dialog").getByRole("textbox", { name: /^Report/ }).fill("Recovered after dependency restart.");
     await submit(responder, "Publish report");

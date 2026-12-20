@@ -1,5 +1,5 @@
 import { query } from "../api.js";
-import { admin, button, el, heading, incidentCode, link, muted, status, time } from "../ui.js";
+import { replace, admin, button, el, heading, incidentCode, link, muted, status, time } from "../ui.js";
 import { incidentTitle } from "./incidents.js";
 import { serviceEditor } from "./services.js";
 
@@ -22,13 +22,13 @@ export function overview(ctx) {
     },
     paint({ services, incidents, monitor, inactive, healthy, failing, unhealthy, unknown }) {
       const active = healthy + failing + unhealthy + unknown;
-      if (!monitor.enabled) headingStatus.replaceChildren(status("UNKNOWN", "Monitoring is disabled. Health reflects recorded observations."));
-      else if (!active) headingStatus.replaceChildren(status("UNKNOWN", "No active services."));
-      else if (unhealthy) headingStatus.replaceChildren(status("UNHEALTHY",
+      if (!monitor.enabled) replace(headingStatus, status("UNKNOWN", "Monitoring is disabled. Health reflects recorded observations."));
+      else if (!active) replace(headingStatus, status("UNKNOWN", "No active services."));
+      else if (unhealthy) replace(headingStatus, status("UNHEALTHY",
         unhealthy === 1 ? "One active service is unhealthy." : `${unhealthy} active services are unhealthy.`));
-      else if (failing) headingStatus.replaceChildren(status("FAILING", `${failing} active service${failing === 1 ? " is" : "s are"} failing.`));
-      else if (unknown) headingStatus.replaceChildren(status("UNKNOWN", "Some active services have unknown health."));
-      else headingStatus.replaceChildren(status("HEALTHY", "All active services report healthy."));
+      else if (failing) replace(headingStatus, status("FAILING", `${failing} active service${failing === 1 ? " is" : "s are"} failing.`));
+      else if (unknown) replace(headingStatus, status("UNKNOWN", "Some active services have unknown health."));
+      else replace(headingStatus, status("HEALTHY", "All active services report healthy."));
 
       const section = (title, route, ...content) => el("section", {},
         el("div", { class: "section-head" }, el("h2", {}, title),
@@ -53,7 +53,7 @@ export function overview(ctx) {
           incident.service.healthStatus === "HEALTHY" ? el("p", { class: "healthy meta" }, "Service healthy · awaiting resolution") : null)))
         : muted("No unresolved incidents.");
 
-      view.replaceChildren(el("div", { class: "metrics" },
+      replace(view, el("div", { class: "metrics" },
         metric("Monitored services", services.totalElements), metric("Unresolved incidents", incidents.totalElements),
         metric("Unhealthy services", unhealthy, unhealthy ? "unhealthy" : "")),
       el("div", { class: "split" },

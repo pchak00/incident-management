@@ -1,5 +1,5 @@
 import { query } from "../api.js";
-import {
+import { replace,
   admin, button, checkPassword, dialog, el, field, heading, input, muted, pagination, passwordField, roleNames, table,
 } from "../ui.js";
 
@@ -48,7 +48,7 @@ export function engineers(ctx) {
     paint(data) {
       const columns = ["Engineer", "Email", "Roles"];
       if (isAdmin) columns.push("Actions");
-      view.replaceChildren(table("Engineers", columns, data.items.map(engineer => {
+      replace(view, table("Engineers", columns, data.items.map(engineer => {
         const row = [[engineer.engineerName, muted(engineer.engineerPosition)], engineer.email, roleNames(engineer.roles)];
         if (isAdmin) row.push(el("div", { class: "actions" },
           button("Roles", () => replaceRoles(ctx, engineer), "plain", { "aria-label": `Manage roles for ${engineer.engineerName}` }),

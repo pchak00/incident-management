@@ -1,5 +1,5 @@
 import { query, read } from "../api.js";
-import {
+import { replace,
   admin, button, dialog, el, feedback, field, heading, incidentCode, input, link, muted, option,
   pagination, responder, select, status, table, time, titleCase,
 } from "../ui.js";
@@ -38,8 +38,8 @@ export function incidents(ctx) {
     },
     paint({ result, catalog }) {
       page = result.page;
-      suggestions.replaceChildren(...catalog.items.map(service => option(service.id, service.serviceName)));
-      view.replaceChildren(table("Incidents", ["Incident", "Status", "Affected service", "Lead", "Detected"],
+      replace(suggestions, ...catalog.items.map(service => option(service.id, service.serviceName)));
+      replace(view, table("Incidents", ["Incident", "Status", "Affected service", "Lead", "Detected"],
         result.items.map(incident => [
           [link(incidentTitle(incident), `incidents/${incident.id}`), muted(incidentCode(incident.id))],
           status(incident.status),
@@ -66,19 +66,19 @@ function assign(ctx, path) {
   const paginator = el("div");
   const loaded = async (page = 0) => {
     engineers.disabled = true;
-    engineers.replaceChildren(option("", "Loading engineers…"));
-    paginator.replaceChildren();
+    replace(engineers, option("", "Loading engineers…"));
+    replace(paginator);
     try {
       const result = await read(query("/engineers", { page, size: 20 }), controller.signal);
       const eligible = result.items.filter(responder);
-      engineers.replaceChildren(option("", eligible.length ? "Choose an engineer" : "No eligible engineers on this page"),
+      replace(engineers, option("", eligible.length ? "Choose an engineer" : "No eligible engineers on this page"),
         ...eligible.map(engineer => option(engineer.id, `${engineer.engineerName} · ${engineer.email}`)));
       engineers.disabled = false;
-      paginator.replaceChildren(pagination(result, "engineers", loaded));
+      replace(paginator, pagination(result, "engineers", loaded));
     } catch (error) {
       if (controller.signal.aborted) return;
-      engineers.replaceChildren(option("", feedback(error)));
-      paginator.replaceChildren(button("Retry", () => loaded(page)));
+      replace(engineers, option("", feedback(error)));
+      replace(paginator, button("Retry", () => loaded(page)));
     }
   };
   const modal = dialog("Assign lead", [field("Lead engineer", engineers), paginator], "Assign lead", form => {
@@ -133,7 +133,7 @@ export function incidentDetail(ctx, id) {
       const writeReport = report?.author.id === ctx.user.id || !report;
       const author = report ? el("p", { class: "meta" }, report.author.name, " · Updated ", time(report.updatedAt)) : null;
       const recovered = incident.status !== "RESOLVED" && incident.service.healthStatus === "HEALTHY";
-      view.replaceChildren(
+      replace(view,
         heading(incidentTitle(incident), action, null, breadcrumb()),
         el("div", { class: "incident-state" }, status(incident.status),
           el("p", { class: "meta" }, "Created ", time(incident.createdAt)),

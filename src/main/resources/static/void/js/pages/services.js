@@ -1,5 +1,5 @@
 import { query } from "../api.js";
-import {
+import { replace,
   admin, button, dialog, el, field, heading, input, muted, pagination, select, status, table, titleCase,
 } from "../ui.js";
 
@@ -62,7 +62,7 @@ export function services(ctx) {
       page = data.page;
       const columns = ["Service", "Health", "Interval", "Failures"];
       if (isAdmin) columns.push("Actions");
-      view.replaceChildren(table("Services", columns, data.items.map(service => {
+      replace(view, table("Services", columns, data.items.map(service => {
         const path = `/services/${service.id}`;
         const action = service.active ? "Deactivate" : "Activate";
         const row = [

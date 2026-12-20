@@ -6,7 +6,7 @@ import { engineers } from "./pages/engineers.js";
 import { incidentDetail, incidents } from "./pages/incidents.js";
 import { overview } from "./pages/overview.js";
 import { services } from "./pages/services.js";
-import { button, el, feedback, link, muted, responder, roleNames, time } from "./ui.js";
+import { replace, button, el, feedback, link, muted, responder, roleNames, time } from "./ui.js";
 
 const root = document.getElementById("app");
 const pages = { overview, services, incidents, engineers, account };
@@ -27,7 +27,7 @@ function showLogin(notice = "", focus = false) {
     user = identity;
     renderRoute(true);
   });
-  root.replaceChildren(node);
+  replace(root, node);
   document.title = "Sign in · void.";
   if (focus) email.focus();
 }
@@ -86,7 +86,7 @@ function renderRoute(focus = false) {
     event.preventDefault();
     main.focus();
   } }, "Skip to content");
-  root.replaceChildren(skip, el("div", { class: "shell" }, el("header", { class: "mobile-bar" }, logo(), menu), sidebar, main));
+  replace(root, skip, el("div", { class: "shell" }, el("header", { class: "mobile-bar" }, logo(), menu), sidebar, main));
   document.title = `${id ? "Incident" : page[0].toUpperCase() + page.slice(1)} · void.`;
   current = { view, main, sync, issue, notice, loading, signature: null, lastSync: null };
   if (focus) (main.querySelector("h1") || main).focus();
@@ -139,10 +139,10 @@ async function refresh(force = false) {
     }
     frame.loading.hidden = true;
     frame.view.node.hidden = false;
-    frame.issue.replaceChildren();
+    replace(frame.issue);
     const hadData = frame.lastSync;
     frame.lastSync = new Date();
-    if (frame.view.load) frame.sync.replaceChildren("Last synced ", time(frame.lastSync.toISOString(), { timeStyle: "medium" }));
+    if (frame.view.load) replace(frame.sync, "Last synced ", time(frame.lastSync.toISOString(), { timeStyle: "medium" }));
     if (!hadData && frame.view.load && document.activeElement?.id === "content") {
       frame.view.node.querySelector("h1")?.focus();
     }
@@ -153,7 +153,7 @@ async function refresh(force = false) {
       frame.view.node.hidden = true;
       frame.signature = null;
     }
-    frame.issue.replaceChildren(el("p", { role: "status" }, feedback(error),
+    replace(frame.issue, el("p", { role: "status" }, feedback(error),
       frame.lastSync ? " Showing data from the last successful refresh." : ""),
     button("Retry", () => {
       frame.view.node.hidden = false;
