@@ -1,0 +1,13 @@
+services:
+  app:
+    environment:
+      INCIDENT_BOOTSTRAP_ENABLED: "true"
+      INCIDENT_BOOTSTRAP_EMAIL: ${VOID_ADMIN_EMAIL:?Set VOID_ADMIN_EMAIL for first-time setup}
+      INCIDENT_BOOTSTRAP_NAME: ${VOID_ADMIN_NAME:-Void administrator}
+      INCIDENT_BOOTSTRAP_POSITION: Operator
+      INCIDENT_BOOTSTRAP_PASSWORD_FILE: /run/secrets/administrator_password
+    secrets: [administrator_password]
+
+secrets:
+  administrator_password:
+    file: ${VOID_SECRETS_DIR:?Set VOID_SECRETS_DIR to the protected secrets directory}/administrator-password

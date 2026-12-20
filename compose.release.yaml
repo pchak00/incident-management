@@ -1,0 +1,57 @@
+services:
+  app:
+    image: ${VOID_IMAGE:-void:local}
+    build: .
+    user: "${VOID_UID:?Set VOID_UID to your non-root user ID}:${VOID_GID:?Set VOID_GID to your group ID}"
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_SHUTDOWN: graceful
+      # This Compose deployment publishes HTTP only on host loopback.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/void
+      SPRING_DATASOURCE_USERNAME: void
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    ports:
+      - "127.0.0.1:${VOID_PORT:-8081}:8080"
+    secrets:
+      - source: database_password
+        target: spring.datasource.password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [ingress, data]
+    init: true
+    stop_grace_period: 40s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  postgres:
+    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    environment:
+      POSTGRES_DB: void
+      POSTGRES_USER: void
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets: [database_password]
+    volumes:
+      - void_release_pgdata:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "void", "-d", "void"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    stop_grace_period: 30s
+
+secrets:
+  database_password:
+    file: ${VOID_SECRETS_DIR:?Set VOID_SECRETS_DIR to the protected secrets directory}/database-password
+
+networks:
+  ingress:
+  data:
+    internal: true
+
+volumes:
+  void_release_pgdata:
