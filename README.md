@@ -37,14 +37,14 @@ The dashboard uses the existing session cookie and CSRF API. It refreshes operat
 
 The browser interface lives in `src/main/resources/static` and requires no separate build. [DESIGN.md](DESIGN.md) defines the visual contract. [Reference mockups](docs/design/reference/) and [packaged browser captures](docs/design/verification/) stay outside the JAR. IBM Plex Mono and its license are hosted locally.
 
-### Verify in Chromium
+### Verify in Chromium and Firefox
 
-After packaging, install Playwright and its Chromium browser in a temporary directory. This browser check starts its own PostgreSQL 17 container with ephemeral storage, launches the JAR and a controlled HTTP endpoint, exercises the dashboard, and captures screenshots. The optional second argument sets the screenshot directory.
+After packaging, install Playwright and both browsers in a temporary directory. This browser check starts its own PostgreSQL 17 container with ephemeral storage, launches the JAR and a controlled HTTP endpoint, exercises the dashboard, and captures screenshots. Set `VOID_BROWSER=firefox` to run Firefox. The optional second argument sets the screenshot directory.
 
 ```bash
 browser_tools=$(mktemp -d)
 npm install --prefix "$browser_tools" playwright
-"$browser_tools/node_modules/.bin/playwright" install chromium
+"$browser_tools/node_modules/.bin/playwright" install chromium firefox
 PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright" \
   node src/test/browser/dashboard.cjs target/incident-management-0.0.1-SNAPSHOT.jar /tmp/void-screenshots
 ```
@@ -101,7 +101,7 @@ The API accepts the local hostnames by default and requires matching browser ori
 
 - Lists accept zero-based `page` and `size` from 1 to 100, defaulting to 20. Sorting supports `id,asc` (default) and `id,desc`. Pages return `items`, `page`, `size`, `totalElements`, and `totalPages`. Service status accepts `UNKNOWN`, `HEALTHY`, `FAILING`, and `UNHEALTHY`.
 - Service registration defaults to an active service with a 30-second interval, `UNKNOWN` health, and zero failures. A service response includes its ID, configuration, activation flag, health status, and failure count. PATCH leaves omitted properties unchanged, rejects explicit nulls, and accepts an empty object as a no-op. Activation and interval changes preserve health evidence. A changed URL clears unconfirmed observations and preserves a confirmed outage until the new endpoint succeeds.
-- Engineer responses include ID, name, position, email, and roles. Registration trims and lowercases email using `Locale.ROOT`, starts with an empty role set, and returns 409 for a duplicate identity. A role update replaces the whole set.
+- Engineer responses include ID, name, position, email, and roles. Administrator list responses also include the boolean `accountProvisioned` to select the applicable account action. Registration trims and lowercases email using `Locale.ROOT`, starts with an empty role set, and returns 409 for a duplicate identity. A role update replaces the whole set.
 - Request errors use `application/problem+json` with `type`, `title`, `status`, `detail`, and `instance`. Validation responses add `errors` with field and message. Expect 400 for invalid input, 404 for missing resources, and a generic 500 for unexpected failures.
 
 ## Incident and report endpoints

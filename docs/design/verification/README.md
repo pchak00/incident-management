@@ -1,12 +1,14 @@
 # Packaged dashboard captures
 
-Captured in Chromium against the Spring Boot executable JAR, disposable PostgreSQL 17, and a controlled HTTP endpoint. The names and health readings are verification fixtures from the live API.
+Phase 6.1 was verified in Chromium and Firefox against the executable JAR, disposable PostgreSQL 17, and a controlled HTTP endpoint. The captures use data from the live test API.
 
 | View | Captures |
 |---|---|
 | Sign in | [Obsidian](login-dark.png), [Porcelain](login-light.png) |
 | Overview | [Obsidian](overview-dark.png), [Porcelain](overview-light.png), [Mobile](overview-mobile-dark.png) |
-| Service management | [Obsidian](services-dark.png) |
-| Incident detail | [Obsidian](incident-dark.png) |
+| Service management | [Services](services-dark.png), [New service dialog](service-dialog-dark.png) |
+| Incident filters | [Desktop](incident-filter-dark.png), [Mobile, Chromium](incident-filter-mobile-light.png), [Mobile, Firefox](incident-filter-mobile-firefox.png) |
+| Incident detail | [Recovered](incident-dark.png), [Resolved](incident-resolved-light.png), [Assign lead](assign-lead-dark.png) |
+| Account and engineers | [Appearance](account-light.png), [Account actions](engineers-dark.png) |
 
-Compared with the [approved references](../reference/), the dashboard includes the current synchronization time, real totals and health states, labeled filters, explicit administrator actions, and keyboard focus. Mobile shows a shorter service preview with a link to the complete paginated list.
+The [design references](../reference/) preserve the original handoff. These captures show the Phase 6.1 controls, readable metadata, and live state.

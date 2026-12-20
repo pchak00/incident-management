@@ -1,6 +1,6 @@
 # void. — visual identity and frontend design contract
 
-Version 1.0 · Approved visual direction · Phase 6 handoff
+Version 1.1 · Approved visual direction · Phase 6.1 polish
 
 This file defines the visual source of truth for void., a self-hosted incident management and service monitoring platform. `AGENTS.md` remains authoritative for domain rules, authorization, testing, and engineering workflow. This file does not authorize implementation or change backend business rules. Reference PNGs depict illustrative states, not real production data.
 
@@ -14,7 +14,7 @@ This file defines the visual source of truth for void., a self-hosted incident m
 
 ## 2. Theme tokens
 
-Dark is the default, even if the system prefers light; provide a visible Appearance control to select light or dark, persist only non-sensitive appearance preference, and apply it before paint where feasible without relaxing CSP. Use `design-tokens.css` as the token source; avoid per-page hardcoded theme values.
+Dark is the default, even if the system prefers light; provide Dark and Light choices under Account → Appearance and an Appearance control on the sign-in screen, persist only non-sensitive appearance preference, and apply it before paint where feasible without relaxing CSP. Use `design-tokens.css` as the token source; avoid per-page hardcoded theme values.
 
 | Role | Obsidian (dark) | Porcelain (light) |
 |---|---|---|
@@ -50,17 +50,17 @@ Use actual IBM Plex Mono for all interface typography (400 regular, 500 medium, 
 | Selected navigation | 14px | 600 |
 | Button | 13px | 500 |
 | Label | 12px | 400 |
-| Nonessential metadata | 11px | 400 |
+| Metadata and table headings | 12px | 400 |
 
-Body line height around 1.6; headings around 1.2. Keep metrics typographic rather than enclosed in cards. Use tabular numbers (inherent in mono). Reserve 11px for metadata; enlarge essential text where appropriate. Sentence-case navigation and page headings; uppercase only for occasional quiet metadata labels. Do not make interface-wide copy lowercase just because the brand is lowercase.
+Body line height around 1.6; headings around 1.2. Keep metrics typographic rather than enclosed in cards. Use tabular numbers (inherent in mono). Use readable secondary text for metadata and table headings. Enlarge essential text where appropriate. Sentence-case navigation and page headings; uppercase only for occasional quiet metadata labels. Do not make interface-wide copy lowercase just because the brand is lowercase.
 
 ## 4. Layout and surfaces
 
-- Desktop fixed/sticky 224px text-only sidebar, no visible dividing line, sidebar tone subtly different from canvas. Main canvas 48px padding and max content width 1440px; center if needed on very wide displays. Let content scroll independently without clipping navigation.
-- Main navigation: Overview, Services, Incidents, Engineers. Secondary: Account, Appearance. Current identity and Sign out near sidebar bottom. Use only available role-authorized pages; roleless users still need Account and Sign out. Active nav indicated by small monochrome dot and semibold text, not a filled nav pill. Unresolved count beside Incidents is optional, based on real data only. No navigation icons.
+- Desktop fixed/sticky 224px text-only sidebar, no visible dividing line, sidebar tone subtly different from canvas. Main canvas 44px padding and max content width 1440px; center if needed on very wide displays. Let content scroll independently without clipping navigation.
+- Main navigation: Overview, Services, Incidents, Engineers. Secondary: Account. Appearance lives on the Account page, including for roleless accounts. Current identity and Sign out near sidebar bottom. Use only available role-authorized pages; roleless users still need Account and Sign out. Active nav indicated by small monochrome dot and semibold text, not a filled nav pill. Unresolved count beside Incidents is optional, based on real data only. No navigation icons.
 - Main grouping through alignment, negative space and hierarchy. Major sections 48–64px apart; rows 16–24px apart; form gaps 20px. Base spacing 4px. Controls use 4px corners. No decorative card grid, boxes, row rules, gradients, shadows or glass effects.
 - Suggested responsive breakpoints (implementation defaults): desktop >=1024px; tablet 768–1023px (24px content padding, collapse sidebar if needed); mobile <768px (20px padding, wordmark and text Menu control, accessible navigation drawer or disclosure). Stack main sections on smaller screens; metric grid wraps and all metrics remain available. Dense data tables may wrap or scroll within a labelled region; no whole-page horizontal overflow. Preserve all permissions and functions on mobile.
-- Use visible focus rings and readable input boundaries when necessary. Dialogs and menus may use a solid surface, unobtrusive outline and dimming for modal focus. Accessibility overrides purely decorative constraints.
+- Use visible focus rings and readable input boundaries when necessary. Give dialogs a subtle tonal surface and dim the background for modal focus. Use outlines for keyboard focus and input boundaries. Accessibility overrides purely decorative constraints.
 
 ## 5. Page references and content
 
@@ -82,25 +82,26 @@ Full canvas, top-left wordmark, Appearance control at top right, centered approx
 
 Reference `reference/services-dark.png`.
 
-Page title, short functional subtitle, admin-only New service action. Text filters (All, Healthy, Failing, Unhealthy, Unknown; active/inactive control), borderless table/list with service name, endpoint, current health, interval and failures. Paginate using server totals. Responders read only; admins can register, edit configuration, activate/deactivate. Explain that registering a URL does not authorize outbound monitoring; operator allowlist remains outside UI. Do not claim disabled monitoring is an outage. Keep forms simple and use explicit validation.
+Page title, short functional subtitle, admin-only New service action. Inline Health (All, Healthy, Failing, Unhealthy, Unknown) and Activation (All, Active, Inactive) choices, borderless table/list with service name, endpoint, current health, interval and failures. Paginate using server totals. Responders read only; admins can register, edit configuration, activate/deactivate. Explain that registering a URL does not authorize outbound monitoring; operator allowlist remains outside UI. Do not claim disabled monitoring is an outage. Keep forms simple and use explicit validation.
 
 ### Incidents and incident detail
 
 Reference `reference/incident-dark.png`.
 
-Incident list: newest first, pagination and status/service filters, text labels for lifecycle, affected service, lead and timestamp. Details resemble a case file: title, lifecycle state, current service health, actor/lead, timestamps; chronological event history with timestamp, small dot, event description and true human/system attribution. No enclosing timeline panel or decorative timeline rail. Show report on the open canvas, beside timeline on desktop, stacked on mobile. Display only legal authorized actions (Acknowledge, Assign lead, Resolve); backend remains authoritative. Manual resolution may be valid even when service remains unhealthy. Report is plain text and optional, editing restricted to original author with current response permissions. Do not invent event details unavailable from API. On 409 refresh the current incident without losing unsaved user content.
+Incident list: newest first, pagination, inline status choices, and a paged affected-service picker. Show service names with their endpoint and ID to distinguish duplicates. Include All services. Keep text labels for lifecycle, affected service, lead and timestamp. Details resemble a case file: title, lifecycle state, current service health, actor/lead, timestamps; chronological event history with timestamp, small dot, event description and true human/system attribution. Use the event title and actor on routine rows and retain meaningful details, including the assignee when a lead is assigned. No enclosing timeline panel or decorative timeline rail. Show report on the open canvas, beside timeline on desktop, stacked on mobile. Display only legal authorized actions (Acknowledge, Assign lead, Resolve); backend remains authoritative. Manual resolution may be valid even when service remains unhealthy. Report is plain text and optional, editing restricted to original author with current response permissions. Do not invent event details unavailable from API. On 409 refresh the current incident without losing unsaved user content.
 
 ### Engineers and Account
 
-Reuse borderless lists and simple forms, not additional dashboard cards. Admin-only registration, role replacement, account provisioning and password reset; responders read as permitted. Account: current identity and roles, change password and Sign out. Handle last-admin conflicts and session invalidation. Never display hashes, tokens or passwords after submission; clear sensitive inputs. Keep roleless authenticated accounts restricted to permissible actions.
+Reuse borderless lists and simple forms, not additional dashboard cards. Admin-only registration and role replacement. Show Provision for unprovisioned engineers and Reset password for provisioned engineers. Responders read as permitted. Account includes current identity and roles, password change, Dark and Light choices, and Sign out. Handle last-admin conflicts and session invalidation. Never display hashes, tokens or passwords after submission; clear sensitive inputs. Keep roleless authenticated accounts restricted to permissible actions.
 
 ## 6. Components and interaction
 
 - Primary button: monochrome filled, 4px radius, 13px medium, compact 40–44px height. Secondary button: subtle neutral surface or text action. Destructive confirmations explicit; reserve semantic red for meaningful warnings. Do not turn all actions into pill buttons.
 - Input: solid subtle surface, visible label above, helper/error below; readable placeholder, focus indicator and accessible contrast. Do not rely on placeholder as label. Provide validation and disabled/busy states.
+- Small fixed choices use inline native radio controls with visible selection and keyboard focus. Paged pickers use a labeled disclosure and native option buttons inside a monochromatic surface with a small chevron and selected indicator. Support arrow keys and Home/End within the options, Enter or Space to select, and Escape to close and return focus. Keep the selection names and states available to assistive technology.
 - Status: 6px semantic dot plus text; text alone must communicate meaning. Avoid oversized colored badges.
 - Tables: aligned headers and columns, spacing rather than dividing lines. Hover/focus may use a subtle surface. Text filters and pagination controls; accessible hit targets and semantic table/list structure.
-- Empty: plain short status message (e.g. “All clear.” only if verified appropriate) and actionable next step where applicable. Loading: discreet text or minimal skeleton, no decorative motion. Errors: concise actionable ProblemDetail mapping; no internal errors, passwords, tokens or network details.
+- Empty: omit absent children from DOM updates and preserve user-supplied text. Use a plain short status message (e.g. “All clear.” only if verified appropriate) and actionable next step where applicable. Loading: discreet text or minimal skeleton, no decorative motion. Errors: concise actionable ProblemDetail mapping; no internal errors, passwords, tokens or network details.
 - Transition tokens: hover 120ms, navigation 180ms, page entrance 200ms, dialog 180ms, status 250ms, theme 200ms. Gentle fades/color changes only; no looping motion, animated grain, bouncing metrics, or status pulsing. Respect prefers-reduced-motion.
 
 ## 7. Engineering and fidelity constraints
