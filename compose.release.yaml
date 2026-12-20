@@ -28,7 +28,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   postgres:
-    image: void-postgres:17
+    image: ${VOID_POSTGRES_IMAGE:-void-postgres:17}
     build: ./deploy/postgres
     environment:
       POSTGRES_DB: void
