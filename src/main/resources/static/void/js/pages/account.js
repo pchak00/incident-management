@@ -1,4 +1,4 @@
-import { appearance } from "../brand.js";
+import { appearanceChoices } from "../brand.js";
 import { button, checkPassword, clearPasswords, el, feedback, heading, muted, passwordField, roleNames } from "../ui.js";
 
 export function account(ctx) {
@@ -27,7 +27,7 @@ export function account(ctx) {
     node: el("div", { class: "account" }, heading("Account"), el("p", {}, ctx.user.engineerName),
       el("p", {}, ctx.user.email), muted(roleNames(ctx.user.roles)),
       el("section", { class: "account-section" }, el("h2", {}, "Change password"), form),
-      el("section", { class: "account-section" }, el("h2", {}, "Appearance"), appearance("Light theme")),
+      el("section", { class: "account-section" }, el("h2", {}, "Appearance"), appearanceChoices()),
       el("section", { class: "account-section" }, el("h2", {}, "Session"), button("Sign out", ctx.signOut))),
   };
 }

@@ -41,7 +41,7 @@
   --void-wordmark-tracking: -.07em;
   --void-sidebar-width: 224px;
   --void-content-max: 1440px;
-  --void-pad-desktop: 48px;
+  --void-pad-desktop: 44px;
   --void-pad-tablet: 24px;
   --void-pad-mobile: 20px;
   --void-space-unit: 4px;
@@ -53,7 +53,7 @@
   --void-text-nav: 14px;
   --void-text-button: 13px;
   --void-text-label: 12px;
-  --void-text-meta: 11px;
+  --void-text-meta: 12px;
   --void-text-section: 18px;
   --void-text-page: clamp(30px, 3vw, 40px);
   --void-text-metric: clamp(44px, 5vw, 64px);

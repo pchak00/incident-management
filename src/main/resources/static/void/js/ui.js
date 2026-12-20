@@ -23,7 +23,6 @@ export const button = (label, action, kind = "plain", attributes = {}) =>
 
 export const link = (label, hash, attributes = {}) => el("a", { href: `#${hash}`, ...attributes }, label);
 export const muted = (text) => el("p", { class: "meta" }, text);
-export const option = (value, text) => el("option", { value }, text);
 export const titleCase = (value) => value[0] + value.slice(1).toLowerCase();
 export const roleNames = (roles) => roles.map(role => role === "ADMIN" ? "Administrator" : "Responder").join(", ") || "No roles";
 export const admin = (user) => user.roles.includes("ADMIN");
@@ -60,12 +59,6 @@ export function input(name, attrs = {}) {
   const { value = "", ...attributes } = attrs;
   const control = el("input", { name, ...attributes });
   // Set the property so password values never enter the markup.
-  control.value = value;
-  return control;
-}
-
-export function select(name, choices, value, onChange) {
-  const control = el("select", { name, onchange: onChange }, choices.map(([key, label]) => option(key, label)));
   control.value = value;
   return control;
 }

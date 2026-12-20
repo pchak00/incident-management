@@ -1,12 +1,12 @@
 import { forgetToken, onUnauthorized, read, restore, write } from "./api.js";
 import { loginView } from "./auth.js";
-import { appearance, logo } from "./brand.js";
+import { logo } from "./brand.js";
 import { account } from "./pages/account.js";
 import { engineers } from "./pages/engineers.js";
 import { incidentDetail, incidents } from "./pages/incidents.js";
 import { overview } from "./pages/overview.js";
 import { services } from "./pages/services.js";
-import { replace, button, el, feedback, link, muted, responder, roleNames, time } from "./ui.js";
+import { button, el, feedback, link, muted, replace, responder, roleNames, time } from "./ui.js";
 
 const root = document.getElementById("app");
 const pages = { overview, services, incidents, engineers, account };
@@ -60,7 +60,7 @@ function renderRoute(focus = false) {
   const sidebar = el("aside", { id: "sidebar", class: "sidebar" }, logo(),
     responder(user) ? el("nav", { "aria-label": "Operations" },
       ["overview", "services", "incidents", "engineers"].map(key => navLink(key, key[0].toUpperCase() + key.slice(1)))) : null,
-    el("nav", { "aria-label": "Preferences" }, navLink("account", "Account"), appearance()),
+    el("nav", { "aria-label": "Preferences" }, navLink("account", "Account")),
     el("footer", {}, el("p", {}, user.engineerName), muted(roleNames(user.roles)), button("Sign out", signOut)));
   const menu = button("Menu", () => {
     const open = sidebar.classList.toggle("open");

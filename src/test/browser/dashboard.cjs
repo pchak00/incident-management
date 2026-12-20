@@ -1,5 +1,6 @@
 // Run after packaging with PLAYWRIGHT_MODULE pointing to a Playwright installation.
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const engine = process.env.VOID_BROWSER || "chromium";
 const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
@@ -100,7 +101,7 @@ async function dashboard() {
       return origin;
     }, "Packaged application did not start.");
 
-    browser = await chromium.launch();
+    browser = await playwright[engine].launch();
     const viewport = { width: 1440, height: 900 };
     const admin = await browser.newPage({ viewport, reducedMotion: "reduce" });
     const responder = await browser.newPage({ viewport });
@@ -120,6 +121,14 @@ async function dashboard() {
       await page.screenshot({ path: join(screenshots, `${name}.png`) });
     };
     const theme = page => page.getByRole("button", { name: "Appearance (light theme)" });
+    const color = (page, name) => page.getByRole("radio", { name, exact: true });
+    const setTheme = async (page, name) => {
+      await page.getByRole("link", { name: "Account", exact: true }).click();
+      await color(page, name).check();
+      assert.equal(await page.locator("html").getAttribute("data-theme"), name.toLowerCase());
+    };
+    const filter = (page, group, choice) => page.getByRole("group", { name: group, exact: true })
+      .getByRole("radio", { name: choice, exact: true });
     await go(admin);
     await admin.getByRole("heading", { name: "Sign in" }).waitFor();
     await shot(admin, "login-dark");
@@ -131,6 +140,14 @@ async function dashboard() {
     await theme(admin).click();
 
     await login(admin, "operator@example.org", adminPassword);
+    assert.equal(await theme(admin).count(), 0);
+    await setTheme(admin, "Light");
+    await admin.reload();
+    await color(admin, "Light").waitFor();
+    assert.equal(await color(admin, "Light").isChecked(), true);
+    await shot(admin, "account-light");
+    await color(admin, "Light").press("ArrowLeft");
+    assert.equal(await color(admin, "Dark").isChecked(), true);
     const textNodes = await admin.evaluate(async () => {
       const { el, replace } = await import("/void/js/ui.js");
       const target = el("div", {}, [null, undefined, 0]);
@@ -145,19 +162,28 @@ async function dashboard() {
       await assertNoAbsentText(admin);
     }
     await admin.getByRole("link", { name: "Engineers", exact: true }).click();
+    await admin.getByRole("button", { name: "Reset password for Operator" }).waitFor();
+    assert.equal(await admin.getByRole("button", { name: "Provision account for Operator" }).count(), 0);
     await admin.getByRole("button", { name: "+ New engineer", exact: true }).click();
     await admin.getByRole("dialog").getByLabel("Name").fill("Alex Morgan");
     await admin.getByRole("dialog").getByLabel("Position").fill("On-call engineer");
     await admin.getByRole("dialog").getByLabel("Email").fill("responder@example.org");
     await submit(admin, "Register engineer");
+    await admin.getByRole("button", { name: "Provision account for Alex Morgan" }).waitFor();
+    assert.equal(await admin.getByRole("button", { name: "Reset password for Alex Morgan" }).count(), 0);
     await admin.getByRole("button", { name: "Provision account for Alex Morgan" }).click();
     await admin.getByRole("dialog").getByLabel("New password").fill(firstPassword);
     await submit(admin, "Provision account");
+    await admin.getByRole("button", { name: "Reset password for Alex Morgan" }).waitFor();
+    assert.equal(await admin.getByRole("button", { name: "Provision account for Alex Morgan" }).count(), 0);
+    await shot(admin, "engineers-dark");
 
     await go(secondSession, "services");
     await login(secondSession, "responder@example.org", firstPassword);
     await secondSession.getByRole("heading", { name: "Account" }).waitFor();
     assert.equal(await secondSession.getByRole("link", { name: "Services" }).count(), 0);
+    await color(secondSession, "Light").check();
+    assert.equal(await secondSession.locator("html").getAttribute("data-theme"), "light");
     await admin.getByRole("button", { name: "Manage roles for Alex Morgan" }).click();
     await admin.getByRole("dialog").getByLabel("Responder", { exact: true }).check();
     await submit(admin, "Save roles");
@@ -170,15 +196,22 @@ async function dashboard() {
 
     await admin.getByRole("link", { name: "Services", exact: true }).click();
     await admin.getByRole("button", { name: "+ New service", exact: true }).click();
+    await shot(admin, "service-dialog-dark");
     await admin.getByLabel("Service name").fill("Payment API");
     await admin.getByLabel("Endpoint URL").fill(url);
     await admin.getByLabel("Check interval (seconds)").fill("1");
     await submit(admin, "Register service");
     await admin.getByRole("cell", { name: "Healthy", exact: true }).waitFor();
-    await admin.getByRole("button", { name: "Failing", exact: true }).click();
+    await filter(admin, "Health", "Failing").check();
     await admin.getByText("No services match these filters.", { exact: true }).waitFor();
     await assertNoAbsentText(admin);
-    await admin.getByRole("button", { name: "All", exact: true }).click();
+    await filter(admin, "Health", "All").check();
+    await filter(admin, "Activation", "Inactive").check();
+    await admin.getByText("No services match these filters.", { exact: true }).waitFor();
+    await assertNoAbsentText(admin);
+    await filter(admin, "Activation", "Inactive").press("ArrowLeft");
+    assert.equal(await filter(admin, "Activation", "Active").isChecked(), true);
+    await filter(admin, "Activation", "All").check();
     await admin.getByText("1–1 of 1 services", { exact: true }).waitFor();
     assert.equal(await admin.getByRole("navigation", { name: "services pagination" }).count(), 0);
     for (const name of ["Identity service", "Orders API", "Notifications", "Storage"]) {
@@ -187,6 +220,15 @@ async function dashboard() {
       await admin.getByLabel("Endpoint URL").fill(url);
       await submit(admin, "Register service");
     }
+    await admin.evaluate(async url => {
+      const { write } = await import("/void/js/api.js");
+      for (let count = 6; count <= 21; count++) {
+        await write("POST", "/services", {
+          serviceName: count === 21 ? "Payment API" : `Fixture service ${count}`,
+          serviceUrl: url, checkIntervalSeconds: 300,
+        });
+      }
+    }, url);
     healthy = false;
 
     await go(responder, "incidents");
@@ -200,9 +242,13 @@ async function dashboard() {
     await admin.getByRole("link", { name: "Overview", exact: true }).click();
     await admin.getByRole("heading", { name: "Active incidents" }).waitFor();
     await shot(admin, "overview-dark");
-    await theme(admin).click();
+    await setTheme(admin, "Light");
+    await admin.getByRole("link", { name: "Overview", exact: true }).click();
+    await admin.getByRole("heading", { name: "Active incidents" }).waitFor();
     await shot(admin, "overview-light");
-    await theme(admin).click();
+    await setTheme(admin, "Dark");
+    await admin.getByRole("link", { name: "Overview", exact: true }).click();
+    await admin.getByRole("heading", { name: "Active incidents" }).waitFor();
 
     await admin.setViewportSize({ width: 390, height: 844 });
     await admin.getByRole("button", { name: "Menu", exact: true }).click();
@@ -216,6 +262,47 @@ async function dashboard() {
     await admin.setViewportSize(viewport);
 
     const route = (await incident.getAttribute("href")).slice(1);
+    await filter(responder, "Status", "Resolved").check();
+    await responder.getByText("No incidents match these filters.", { exact: true }).waitFor();
+    await assertNoAbsentText(responder);
+    await filter(responder, "Status", "All").check();
+    const allServices = responder.getByRole("button", { name: "Affected service: All services" });
+    await allServices.press("ArrowDown");
+    const serviceGroup = responder.getByRole("group", { name: "Affected service" });
+    const defaultOption = serviceGroup.getByRole("button", { name: "All services" });
+    await defaultOption.waitFor();
+    await eventually(() => defaultOption.evaluate(el => el === document.activeElement), "Picker did not focus its selected option.");
+    await defaultOption.press("ArrowDown");
+    const firstPayment = serviceGroup.getByRole("button", { name: /Payment API #1 ·/ });
+    assert.equal(await firstPayment.evaluate(el => el === document.activeElement), true);
+    await firstPayment.press("Escape");
+    assert.equal(await allServices.evaluate(el => el === document.activeElement), true);
+    await allServices.click();
+    await responder.getByRole("button", { name: "Next page" }).click();
+    const duplicate = serviceGroup.getByRole("button", { name: /Payment API #21 ·/ });
+    await duplicate.waitFor();
+    await duplicate.click();
+    await responder.getByText("No incidents match these filters.", { exact: true }).waitFor();
+    await assertNoAbsentText(responder);
+    await responder.getByRole("button", { name: /Affected service: Payment API · #21/ }).click();
+    await responder.getByRole("button", { name: "Previous page" }).click();
+    await firstPayment.press("Enter");
+    await incident.waitFor();
+    await responder.getByRole("button", { name: /Affected service: Payment API · #1/ }).click();
+    await shot(responder, "incident-filter-dark");
+    await firstPayment.press("Escape");
+    await setTheme(responder, "Light");
+    await responder.setViewportSize({ width: 390, height: 844 });
+    await responder.getByRole("button", { name: "Menu", exact: true }).click();
+    assert.equal(await theme(responder).count(), 0);
+    await responder.getByRole("link", { name: "Incidents", exact: true }).click();
+    await allServices.click();
+    await firstPayment.waitFor();
+    assert.equal(await responder.evaluate(() => document.documentElement.scrollWidth), 390);
+    await shot(responder, "incident-filter-mobile-light");
+    await firstPayment.click();
+    await incident.waitFor();
+    await responder.setViewportSize(viewport);
     await incident.click();
     await responder.getByText("Incident created", { exact: true }).first().waitFor();
     await assertNoAbsentText(responder);
@@ -226,8 +313,12 @@ async function dashboard() {
 
     await go(admin, route);
     await admin.getByRole("button", { name: "Assign lead" }).click();
-    await admin.getByRole("option", { name: /Alex Morgan/ }).waitFor({ state: "attached" });
-    await admin.getByLabel("Lead engineer", { exact: true }).selectOption({ label: "Alex Morgan · responder@example.org" });
+    const engineerChooser = admin.getByRole("button", { name: "Lead engineer: Choose an engineer" });
+    await engineerChooser.press("ArrowDown");
+    const engineerChoice = admin.getByRole("group", { name: "Lead engineer" }).getByRole("button", { name: /Alex Morgan/ });
+    await engineerChoice.waitFor();
+    await shot(admin, "assign-lead-dark");
+    await engineerChoice.press("Enter");
     await submit(admin, "Assign lead");
     await admin.getByText("Operator · Alex Morgan assigned as incident lead", { exact: true }).waitFor();
     healthy = true;
@@ -243,20 +334,21 @@ async function dashboard() {
     await submit(responder, "Resolve incident");
     await responder.getByText("Incident resolved", { exact: true }).last().waitFor();
     await assertNoAbsentText(responder);
+    await shot(responder, "incident-resolved-light");
     await responder.getByRole("button", { name: "+ Write report" }).click();
     await responder.getByRole("dialog").getByRole("textbox", { name: /^Report/ }).fill("Recovered after dependency restart.");
     await submit(responder, "Publish report");
     await responder.getByRole("button", { name: "Edit report" }).click();
     const report = responder.getByRole("dialog").getByRole("textbox", { name: /^Report/ });
-    await report.fill("Updated findings. <b>Plain text.</b>");
+    await report.fill("Updated findings. null and undefined remain <b>plain text.</b>");
     await responder.waitForResponse(response => response.request().method() === "GET"
       && /\/api\/incidents\/\d+\/report$/.test(response.url()) && response.ok());
-    assert.equal(await report.inputValue(), "Updated findings. <b>Plain text.</b>");
+    assert.equal(await report.inputValue(), "Updated findings. null and undefined remain <b>plain text.</b>");
     await submit(responder, "Save report");
-    await responder.getByText("Updated findings. <b>Plain text.</b>", { exact: true }).waitFor();
+    await responder.getByText("Updated findings. null and undefined remain <b>plain text.</b>", { exact: true }).waitFor();
     assert.equal(await responder.locator(".report-content b").count(), 0);
     await admin.reload();
-    await admin.getByText("Updated findings. <b>Plain text.</b>", { exact: true }).waitFor();
+    await admin.getByText("Updated findings. null and undefined remain <b>plain text.</b>", { exact: true }).waitFor();
     assert.equal(await admin.getByRole("button", { name: "Edit report" }).count(), 0);
 
     await responder.getByRole("link", { name: "Services", exact: true }).click();
@@ -276,7 +368,7 @@ async function dashboard() {
     const me = await responder.request.get(`${origin}/api/auth/me`);
     assert.equal(me.status(), 401);
     assert.deepEqual(errors, []);
-    console.log("Packaged Chromium workflow passed. Captured seven screens. No page or CSP errors.");
+    console.log(`Packaged ${engine} workflow passed. Browser captures saved. No page or CSP errors.`);
   } finally {
     await browser?.close();
     if (processApp && processApp.exitCode === null) {
@@ -289,4 +381,4 @@ async function dashboard() {
   }
 }
 
-dashboard().catch(error => { console.error(error.message); process.exitCode = 1; });
+dashboard().catch(error => { console.error(error.stack); process.exitCode = 1; });

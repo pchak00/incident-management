@@ -1,7 +1,8 @@
 import { query, read } from "../api.js";
-import { replace,
-  admin, button, dialog, el, feedback, field, heading, incidentCode, input, link, muted, option,
-  pagination, responder, select, status, table, time, titleCase,
+import { pagedChoice, textChoices } from "../selection.js";
+import {
+  admin, button, dialog, el, field, heading, incidentCode, link, muted,
+  pagination, replace, responder, status, table, time, titleCase,
 } from "../ui.js";
 
 export const incidentTitle = incident => `${incident.service.name} outage`;
@@ -11,34 +12,33 @@ export function incidents(ctx) {
   let incidentStatus = "";
   let serviceId = "";
   const view = el("div");
-  const statusFilter = select("status", [["", "All statuses"],
-    ...["OPEN", "ACKNOWLEDGED", "WORKING", "RESOLVED"].map(value => [value, titleCase(value)])], "");
-  const serviceFilter = input("serviceId", { type: "number", min: 1, list: "affected-services", placeholder: "Any service" });
-  const suggestions = el("datalist", { id: "affected-services" });
-  const filters = el("form", { class: "filters", onsubmit: event => {
-    event.preventDefault();
-    incidentStatus = statusFilter.value;
-    serviceId = serviceFilter.value;
+  const filter = update => value => {
+    update(value);
     page = 0;
     ctx.reload();
-  } },
-  field("Status", statusFilter), field("Affected service ID", serviceFilter), suggestions,
-  el("button", { type: "submit", class: "plain" }, "Apply filters"));
+  };
+  const statuses = [["", "All"], ...["OPEN", "ACKNOWLEDGED", "WORKING", "RESOLVED"]
+    .map(value => [value, titleCase(value)])];
+  const services = pagedChoice("Affected service", { value: "", label: "All services" }, async (page, signal) => {
+    const result = await read(query("/services", { size: 20, page }), signal);
+    return { result, unit: "services", choices: [{ value: "", label: "All services" },
+      ...result.items.map(service => ({
+        value: service.id, label: service.serviceName, summary: `${service.serviceName} · #${service.id}`, detail: `#${service.id} · ${service.serviceUrl}`,
+      }))] };
+  }, filter(value => { serviceId = value; }));
+  const filters = el("div", { class: "filters" },
+    textChoices("Status", statuses, incidentStatus, filter(value => { incidentStatus = value; })), services.node);
 
   return {
     node: el("div", {}, heading("Incidents", null, "Response activity and incident history."), filters, view),
     async load(read) {
       const params = { status: incidentStatus, serviceId, size: 10, page };
-      const [first, catalog] = await Promise.all([
-        read(query("/incidents", params)), read(query("/services", { size: 100 })),
-      ]);
-      const lastPage = Math.max(0, first.totalPages - 1);
-      const result = first.page > lastPage ? await read(query("/incidents", { ...params, page: lastPage })) : first;
-      return { result, catalog };
+      const result = await read(query("/incidents", params));
+      const lastPage = Math.max(0, result.totalPages - 1);
+      return result.page > lastPage ? read(query("/incidents", { ...params, page: lastPage })) : result;
     },
-    paint({ result, catalog }) {
+    paint(result) {
       page = result.page;
-      replace(suggestions, ...catalog.items.map(service => option(service.id, service.serviceName)));
       replace(view, table("Incidents", ["Incident", "Status", "Affected service", "Lead", "Detected"],
         result.items.map(incident => [
           [link(incidentTitle(incident), `incidents/${incident.id}`), muted(incidentCode(incident.id))],
@@ -56,38 +56,35 @@ const eventLabels = {
   ACKNOWLEDGED: "Incident acknowledged",
   LEAD_ASSIGNED: "Lead engineer assigned",
   SERVICE_RECOVERED: "Service recovered",
-  SERVICE_UNHEALTHY: "Service unhealthy",
+  SERVICE_UNHEALTHY: "Service became unhealthy again",
   RESOLVED: "Incident resolved",
 };
 
-function assign(ctx, path) {
-  const controller = new AbortController();
-  const engineers = el("select", { name: "assigneeId", required: true });
-  const paginator = el("div");
-  const loaded = async (page = 0) => {
-    engineers.disabled = true;
-    replace(engineers, option("", "Loading engineers…"));
-    replace(paginator);
-    try {
-      const result = await read(query("/engineers", { page, size: 20 }), controller.signal);
-      const eligible = result.items.filter(responder);
-      replace(engineers, option("", eligible.length ? "Choose an engineer" : "No eligible engineers on this page"),
-        ...eligible.map(engineer => option(engineer.id, `${engineer.engineerName} · ${engineer.email}`)));
-      engineers.disabled = false;
-      replace(paginator, pagination(result, "engineers", loaded));
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      replace(engineers, option("", feedback(error)));
-      replace(paginator, button("Retry", () => loaded(page)));
-    }
+function eventAttribution(event) {
+  const actor = event.origin === "SYSTEM" ? "System" : event.actor?.name ?? "Unknown engineer";
+  const repeated = {
+    CREATED: eventLabels.CREATED,
+    ACKNOWLEDGED: `${eventLabels.ACKNOWLEDGED} by ${actor}`,
+    RESOLVED: `${eventLabels.RESOLVED} by ${actor}`,
+    SERVICE_RECOVERED: "Affected service recovered",
+    SERVICE_UNHEALTHY: "Affected service became unhealthy again",
   };
-  const modal = dialog("Assign lead", [field("Lead engineer", engineers), paginator], "Assign lead", form => {
-    const assigneeId = Number(form.get("assigneeId"));
+  return event.description && event.description !== repeated[event.type] ? `${actor} · ${event.description}` : actor;
+}
+
+function assign(ctx, path) {
+  const engineers = pagedChoice("Lead engineer", { value: "", label: "Choose an engineer" }, async (page, signal) => {
+    const result = await read(query("/engineers", { page, size: 20 }), signal);
+    return { result, unit: "engineers", choices: result.items.filter(responder).map(engineer => ({
+      value: engineer.id, label: engineer.engineerName, detail: engineer.email,
+    })) };
+  });
+  const modal = dialog("Assign lead", [engineers.node], "Assign lead", () => {
+    const assigneeId = engineers.value();
     if (!assigneeId) throw new Error("Choose an eligible engineer.");
     return ctx.write("POST", `${path}/assign`, { assigneeId }, "Lead assigned.");
   });
-  modal.addEventListener("close", () => controller.abort());
-  loaded();
+  modal.addEventListener("close", () => engineers.close());
 }
 
 function reportEditor(ctx, path, report) {
@@ -147,8 +144,7 @@ export function incidentDetail(ctx, id) {
             el("ol", { class: "list timeline" }, timeline.items.map(event => el("li", {},
               el("span", { class: "meta" }, time(event.createdAt, { hour: "2-digit", minute: "2-digit" })),
               el("div", {}, status(event.type, el("span", { class: "event-label" }, eventLabels[event.type])),
-                el("p", { class: "meta" },
-                  `${event.origin === "SYSTEM" ? "System" : event.actor?.name ?? "Unknown engineer"} · ${event.description}`))))),
+                muted(eventAttribution(event)))))),
             pagination(timeline, "events", next => { page = next; ctx.reload(); })),
           el("section", {}, el("h2", { class: "section-head" }, "Report"),
             author,

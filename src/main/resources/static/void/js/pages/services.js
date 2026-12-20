@@ -1,6 +1,7 @@
 import { query } from "../api.js";
-import { replace,
-  admin, button, dialog, el, field, heading, input, muted, pagination, select, status, table, titleCase,
+import { textChoices } from "../selection.js";
+import {
+  admin, button, dialog, el, field, heading, input, muted, pagination, replace, status, table, titleCase,
 } from "../ui.js";
 
 const healthStates = ["HEALTHY", "FAILING", "UNHEALTHY", "UNKNOWN"];
@@ -28,26 +29,21 @@ export function services(ctx) {
   let active = "";
   const isAdmin = admin(ctx.user);
   const view = el("div");
-  const healthFilters = ["", ...healthStates].map(value =>
-    button(value ? titleCase(value) : "All", () => {
-      health = value;
-      page = 0;
-      healthFilters.forEach((filter, index) => filter.setAttribute("aria-pressed",
-        String(["", ...healthStates][index] === value)));
-      ctx.reload();
-    }, "plain", { "aria-pressed": String(!value) }));
+  const filter = update => value => {
+    update(value);
+    page = 0;
+    ctx.reload();
+  };
 
   return {
     node: el("div", {},
       heading("Services", isAdmin ? button("+ New service", () => serviceEditor(ctx), "primary") : null,
         "Monitor and configure your infrastructure."),
-      el("div", { class: "filters" }, el("div", { role: "group", "aria-label": "Health filter" }, healthFilters),
-        el("div", { class: "last-filter" }, field("Activation", select("active",
-          [["", "All services"], ["true", "Active"], ["false", "Inactive"]], active, event => {
-            active = event.target.value;
-            page = 0;
-            ctx.reload();
-          })))),
+      el("div", { class: "filters" },
+        textChoices("Health", [["", "All"], ...healthStates.map(value => [value, titleCase(value)])],
+          health, filter(value => { health = value; })),
+        textChoices("Activation", [["", "All"], ["true", "Active"], ["false", "Inactive"]],
+          active, filter(value => { active = value; }))),
       view),
     load: async read => {
       const params = { status: health, active, size: 10, page };
