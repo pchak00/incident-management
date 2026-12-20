@@ -35,9 +35,7 @@ jobs:
             target/site/jacoco/
           if-no-files-found: ignore
           retention-days: 14
-      - name: Build the container
-        run: docker build -t void:ci .
-      - name: Verify the packaged release and persistent workflow
-        run: python3 scripts/smoke-compose.py --no-build
+      - name: Build images and verify the persistent Compose workflow
+        run: python3 scripts/smoke-compose.py
         env:
           VOID_IMAGE: void:ci

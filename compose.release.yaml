@@ -28,7 +28,8 @@ services:
     security_opt: [no-new-privileges:true]
 
   postgres:
-    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    image: void-postgres:17
+    build: ./deploy/postgres
     environment:
       POSTGRES_DB: void
       POSTGRES_USER: void

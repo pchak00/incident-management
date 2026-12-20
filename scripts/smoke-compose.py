@@ -84,6 +84,7 @@ def run(args, directory):
     bootstrap = ["-f", "compose.bootstrap.yaml"]
     demo = ["-f", "compose.demo.yaml"]
     up = ("up", "-d", "--wait", "--wait-timeout", "120")
+    build = "--no-build" if args.no_build else "--build"
 
     def compose(overrides, *command, **kwargs):
         return subprocess.run(base + overrides + list(command), env=env, check=True, text=True, **kwargs)
@@ -99,7 +100,7 @@ def run(args, directory):
                        "-v", "ON_ERROR_STOP=1", "-c", sql, capture_output=True).stdout.strip()
 
     try:
-        compose(bootstrap, *up, "--no-build" if args.no_build else "--build")
+        compose(bootstrap, *up, build)
         anonymous = Session(origin)
         assert b"/void/js/app.js" in anonymous.request("/")
         assert anonymous.request("/actuator/health")["status"] == "UP"
@@ -121,7 +122,7 @@ def run(args, directory):
         print("Fresh Flyway V1–V6, protected bootstrap, loopback port, private database, non-root app, CSRF and anonymous denial verified.", flush=True)
 
         # Recreate the app without the bootstrap override before enabling the controlled monitor.
-        compose(demo, *up, "--no-build")
+        compose(demo, *up, build)
         admin = Session(origin)
         admin.login(administrator_email, administrator_password)
         assert admin.request("/api/monitoring/status") == {"enabled": True}
