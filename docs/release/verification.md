@@ -12,7 +12,7 @@ Verified on Docker Engine 29.10.2 and Compose 5.8.1. The application image uses 
 | Persistence | Stopping and restarting both containers preserved the provisioned accounts, resolved incident, report content, and authorship. Graceful application shutdown was observed in the container logs. |
 | Browser | Chromium rendered authenticated desktop views and the mobile incident page from the Compose stack. The mobile check confirmed an overflow-free 390px viewport. The [earlier Chromium and Firefox dashboard suite](../design/verification/README.md) also remains reproducible. |
 | OpenAPI | Redocly minimal rules passed with zero warnings. All 28 method/path pairs matched the MVC controllers, authentication filters, and Actuator health. |
-| CI | The workflow passed local actionlint. Its Maven, image build, and Compose commands were executed locally. The hosted workflow awaits an actual GitHub Actions run. |
+| CI | The workflow passed local actionlint. Its Maven, image build, and Compose commands were executed locally. Hosted Maven, image build, and persistent Compose verification passed on the exact [v1.0.0 release commit](https://github.com/pchak00/incident-management/actions/runs/50584336399). |
 
 ## JaCoCo coverage
 
@@ -34,9 +34,9 @@ The Maven agent instruments the normal Surefire JVM for both unit and Spring/Tes
 
 ```bash
 ./mvnw -B -ntp clean verify
-python3 scripts/smoke-compose.py
+python3 scripts/smoke-compose.py --startup-scripts
 ```
 
-The script creates an isolated Compose project, ports, secrets and volume, then removes its own disposable resources. Pass `--no-build` to reuse the previously built app, PostgreSQL and demo images. `VOID_IMAGE` selects the app tag. Add `--screenshots /tmp/void-release-screenshots` to include Chromium captures using a Playwright install identified by `PLAYWRIGHT_MODULE`. The [host development guide](../development.md#verify-in-chromium-and-firefox) covers installing the browser tooling.
+The startup-script workflow creates an isolated Compose project, port, secrets directory, volume, and image tags, then removes its own disposable resources. It tests a port conflict and recovery, repeated startup, credential preservation, and persistence through restart. Run the script without `--startup-scripts` to exercise the manual Compose workflow. In manual mode, `--no-build` reuses previously built app, PostgreSQL and demo images, and `VOID_IMAGE` selects the app tag. Add `--screenshots /tmp/void-release-screenshots` in manual mode to include Chromium captures using a Playwright install identified by `PLAYWRIGHT_MODULE`. The [host development guide](../development.md#verify-in-chromium-and-firefox) covers installing the browser tooling.
 
 [Overview](screenshots/overview.png) · [Services](screenshots/services.png) · [Recovery](screenshots/recovery.png) · [Report](screenshots/report.png) · [Mobile](screenshots/incident-mobile.png)

@@ -5,68 +5,54 @@
 
 # Service monitoring and incident response
 
-void. is a self-hosted Java application that checks approved HTTP endpoints, opens incidents after consecutive failures, and records how engineers respond. The same-origin dashboard shows live health, incident activity, and optional incident reports.
+void. is a self-hosted platform that checks approved HTTP endpoints, opens incidents after consecutive failures, and records how engineers respond. The dashboard brings service health, incident timelines, and reports together.
 
 [![void. overview showing the Product Catalog API outage](docs/release/screenshots/overview.png)](docs/release/screenshots/overview.png)
 
 [Recovery timeline](docs/release/screenshots/recovery.png) · [Resolved incident report](docs/release/screenshots/report.png) · [Mobile dashboard](docs/release/screenshots/incident-mobile.png)
 
+[![Verify void.](https://github.com/pchak00/incident-management/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/pchak00/incident-management/actions/workflows/verify.yml)
+
+**104 tests** · **92.51% line coverage** · **67.30% branch coverage** · **28 documented API operations**
+
 ## Quick start
 
-Use Docker Engine 28 or newer, the Docker Compose plugin with `up --wait` support, OpenSSL, and a non-root host account with Docker access. Run these Bash commands from the repository root. Choose your own administrator email. The app uses `127.0.0.1:8081` by default. Set `VOID_PORT` before starting if that port is in use.
+Use Linux with Bash, GNU coreutils, `flock`, OpenSSL, Docker Engine 28+, and the Docker Compose plugin with `up --wait` support. Run as a non-root user with Docker access. See the [deployment guide](docs/deployment.md) for setup and manual Compose commands.
 
 ```bash
-export VOID_UID="$(id -u)" VOID_GID="$(id -g)"
-export VOID_SECRETS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/void-local"
-export VOID_ADMIN_EMAIL=operator@example.org
-install -d -m 700 "$VOID_SECRETS_DIR"
-(umask 077; set -C
- openssl rand -hex 32 > "$VOID_SECRETS_DIR/database-password" &&
- openssl rand -hex 24 > "$VOID_SECRETS_DIR/administrator-password")
-docker compose --env-file /dev/null -p void-local \
-  -f compose.release.yaml -f compose.bootstrap.yaml up -d --build --wait
+git clone https://github.com/pchak00/incident-management.git
+cd incident-management
+./start.sh
 ```
 
-Open `http://127.0.0.1:8081` and sign in with the email above. Transfer the administrator password from its protected file into a password manager. The startup overlay provisions exactly one initial administrator. The files are owner-readable, and Compose mounts them read-only. The app runs with your non-root UID/GID so it can read those mounts without broadening permissions. [Docker Compose secret permissions](https://docs.docker.com/reference/compose-file/services/#secrets)
-
-After confirming sign-in, recreate the app **without** the bootstrap overlay. Keep the database password file for ordinary startup.
+Open [http://127.0.0.1:8081](http://127.0.0.1:8081) and sign in as `admin@void.local`. Run the following command in a private terminal to show the generated initial password.
 
 ```bash
-docker compose --env-file /dev/null -p void-local -f compose.release.yaml up -d --wait
+./start.sh --password
 ```
 
-Keep the variables exported in the shell you use for Compose. The ordinary stack uses a project-scoped PostgreSQL volume and a private database network. PostgreSQL has no host port. The app listens on its container interface, and Docker publishes its HTTP port on host loopback only. The Compose configuration explicitly permits the local HTTP session cookie. The application’s default cookie setting is Secure. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+Use the new password if you later change it in **Account**. To choose a different email at first setup or use another host port, set `VOID_ADMIN_EMAIL` or `VOID_PORT`. For example, use `VOID_PORT=8082 ./start.sh` if port 8081 is occupied.
+
+Run `./stop.sh` to stop the stack. Run `./start.sh` again to resume with the same data and credentials.
 
 ## Controlled outage demo
 
-Start the optional overlay after initialization.
+1. Run `./demo.sh enable` and sign in again if the application restarted.
+2. In **Services**, register **Product Catalog API** at `http://catalog.demo.test:8080/health` with a **2-second** interval. Wait for **Healthy**.
+3. Run `./demo.sh outage`. After three failed checks, open the new incident under **Incidents**. Acknowledge it and assign yourself or an eligible responder as lead.
+4. Run `./demo.sh recover`. The service returns to **Healthy** and the timeline records recovery while the incident stays **Working**.
+5. Resolve the incident manually. Use **Report** to record impact, response, and follow-up.
 
-```bash
-docker compose --env-file /dev/null -p void-local \
-  -f compose.release.yaml -f compose.demo.yaml up -d --build --wait
-```
+The demo endpoint and outage controls run inside the Compose stack. Monitoring and incident states come from real HTTP checks. [Demo and deployment details](docs/deployment.md#controlled-outage-demo)
 
-1. In **Services**, register **Product Catalog API** with URL `http://catalog.demo.test:8080/health` and a **2-second** interval. Wait for **Healthy**.
-2. Run the outage command below. After three failed observations, **Incidents** shows one open incident.
-3. Acknowledge it, then assign yourself or an eligible responder as lead.
-4. Run the recovery command. The service returns to **Healthy** and the timeline records recovery. The incident stays **Working**.
-5. Resolve manually and write a report describing the impact, response, and follow-up.
+## Core features
 
-```bash
-# Outage
-docker compose --env-file /dev/null -p void-local \
-  -f compose.release.yaml -f compose.demo.yaml exec -T demo touch /tmp/void-demo-outage
+- Configurable HTTP checks, automated incident creation, and recovery tracking.
+- Incident acknowledgement, lead assignment, manual resolution, activity timelines, and optional reports.
+- Role-based service and engineer management, session authentication, CSRF protection, and administrator-managed accounts.
+- Responsive, same-origin dashboard with locally hosted IBM Plex Mono, Obsidian and Porcelain themes, and keyboard-accessible controls.
 
-# Recovery
-docker compose --env-file /dev/null -p void-local \
-  -f compose.release.yaml -f compose.demo.yaml exec -T demo rm -f /tmp/void-demo-outage
-```
-
-The demo endpoint and its controls stay on the internal network. Only the demo overlay enables monitoring and allowlists that exact URL. Dashboard health, timeline events, and reports come from the application workflow and database.
-
-## Engineering decisions
-
-**Stack:** Java 21, Spring Boot 4.1.4, Spring Security, Spring Data JPA, PostgreSQL 17, Flyway, Maven Wrapper, JUnit, Testcontainers, JaCoCo, and Docker Compose. The frontend uses native browser modules and locally served assets. [Design contract](DESIGN.md)
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -79,40 +65,29 @@ flowchart LR
     Commands --> DB[("PostgreSQL + Flyway")]
 ```
 
-- **Monitoring:** A bounded, zero-queue worker pool defers excess work and keeps at most one check in flight per service. A check captures an immutable configuration revision. Results from a stale configuration are discarded before any update.
-- **Concurrency:** A qualifying failure updates health and creates or advances an incident atomically. Monitoring locks the service before the incident. A PostgreSQL partial unique index enforces at most one unresolved incident per service.
-- **Incident lifecycle:** `OPEN → ACKNOWLEDGED → WORKING → RESOLVED`. Service recovery and manual resolution are independent. Repeated outages can add events to the same unresolved incident.
-- **Authorization:** Writes obtain the actor from the session and validate current roles under transaction locks. Password changes and resets advance a persisted credential revision, invalidating prior sessions. Bootstrap, role replacement, and provisioning serialize on a singleton row to protect the last provisioned administrator.
-- **HTTP boundary:** Same-origin sessions, CSRF on writes, BCrypt hashes, and RFC 9457 errors. Monitoring follows an operator allowlist, rejects redirects and local infrastructure addresses that are disallowed, and uses a bounded request deadline. [Operator reference](docs/development.md#run-monitoring)
+- **Monitoring.** A bounded, zero-queue worker pool defers excess work and keeps at most one check in flight per service. A check captures an immutable configuration revision. Results from stale configurations are discarded before any update.
+- **Concurrency.** A qualifying failure updates health and creates or advances an incident atomically. Monitoring locks the service before the incident. A PostgreSQL partial unique index enforces at most one unresolved incident per service.
+- **Incident lifecycle.** Incidents move through `OPEN → ACKNOWLEDGED → WORKING → RESOLVED` independently of service health. Repeated outages can add events to the same unresolved incident.
+- **Authorization.** Writes derive actors from their sessions and validate current roles under transaction locks. Password changes and resets invalidate prior sessions. A singleton database row serializes bootstrap, role replacement, and provisioning to protect the last provisioned administrator.
+- **HTTP boundary.** Operational requests use same-origin sessions, CSRF on writes, BCrypt hashes, and RFC 9457 errors. Monitoring uses an operator allowlist, rejects redirects and disallowed infrastructure addresses, and sets a bounded request deadline.
 
-## Tests and API
+[Domain model](DomainModel.md) · [Frontend design contract](DESIGN.md) · [Developer and operator reference](docs/development.md)
+
+## Stack and verification
+
+Java 21, Spring Boot 4.1.4, Spring Security, Spring Data JPA, PostgreSQL 17, Flyway, Maven Wrapper, JUnit, Testcontainers, JaCoCo, Docker Compose, and native browser modules.
 
 ```bash
 ./mvnw -B -ntp clean verify
-VOID_IMAGE=void:ci python3 scripts/smoke-compose.py
+python3 scripts/smoke-compose.py --startup-scripts
 ```
 
-- The full build runs **104 tests** against isolated PostgreSQL Testcontainers. JaCoCo reports **92.5% line coverage** and **67.3% branch coverage**, with no package exclusions. Open `target/site/jacoco/index.html` after the build.
-- The Compose smoke test uses a disposable stack, verifies lifecycle and report persistence, and exercises bootstrap and ordinary startup. The GitHub Actions workflow also builds the image and uploads test and coverage reports. [Release verification](docs/release/verification.md)
-- [OpenAPI 3.1 specification](docs/api/openapi.yaml) covers session and CSRF setup, service and engineer management, incidents, timelines, reports, and monitoring status. [Host development, browser verification, and migration guidance](docs/development.md)
+The Maven build runs the unit and integration suite against isolated PostgreSQL Testcontainers and writes the JaCoCo report to `target/site/jacoco/index.html`. The Compose smoke test verifies bootstrap recovery, authenticated incident workflows, and persistence through restart in a disposable stack. [Release verification and coverage details](docs/release/verification.md)
 
-## Shutdown and troubleshooting
+## API documentation
 
-```bash
-docker compose --env-file /dev/null -p void-local -f compose.release.yaml stop
-docker compose --env-file /dev/null -p void-local -f compose.release.yaml up -d --wait
-```
-
-Include `-f compose.demo.yaml` in both commands if the demo is active. Use `down` with the same files to remove containers and project networks while retaining data. Keep the volume and protected database password together.
-
-| Symptom | Check |
-|---|---|
-| Port is taken | Export `VOID_PORT` with a free host port, rerun `up`, and use that port in the browser. |
-| Bootstrap fails after first use | Use ordinary startup with only `compose.release.yaml`. A repeat bootstrap is rejected. |
-| Secret file is unreadable | Check UID/GID, file mode `0600` or `0400`, and that the directory is accessible to Docker. |
-| Service stays Unknown | Verify that the demo overlay is enabled and that the registered URL exactly matches the approved endpoint. |
-| Container fails to become healthy | Run `docker compose` with the same project and files plus `logs app postgres`. Check readiness and secret mount paths. |
+The [OpenAPI 3.1 specification](docs/api/openapi.yaml) covers session and CSRF setup, service and engineer management, incidents, timelines, reports, and monitoring status.
 
 ## Operational limitations
 
-The release target is a **local, single-instance** portfolio deployment. Before any public deployment, establish TLS with Secure cookies, exact origin handling, bounded login throttling at controlled ingress, least-privilege database roles, and outbound network restrictions. The local Compose database role owns its dedicated cluster. [Release security and historical credential remediation](docs/release/security.md)
+void. supports local, self-hosted operation with one application instance. Compose publishes the dashboard on loopback and keeps PostgreSQL private. Monitoring requires explicitly approved endpoints and outbound network controls. Before any internet-facing deployment, plan for TLS with Secure cookies, controlled ingress with login throttling, least-privilege database roles, and restricted egress. [Release security](docs/release/security.md)
