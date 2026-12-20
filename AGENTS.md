@@ -149,7 +149,7 @@ The implemented platform baseline is:
 | Component | Technology |
 |---|---|
 | Build and runtime target | Java 21 LTS |
-| Backend framework | Spring Boot 4.1.1 |
+| Backend framework | Spring Boot 4.1.4 |
 | Web | Spring Web MVC |
 | Persistence | Spring Data JPA / Hibernate |
 | Database | PostgreSQL 17 |
@@ -164,12 +164,7 @@ The implemented platform baseline is:
 
 Use the actual `pom.xml`, Maven Wrapper configuration, and project configuration to verify current versions before modifying dependencies or build settings.
 
-Approved v1.0 architecture includes these planned additions:
-
-- OpenAPI documentation for the release API.
-- Docker Compose for local deployment and GitHub Actions for automated verification.
-
-Introduce these capabilities in their approved milestones. See [ROADMAP.md](ROADMAP.md) for the release sequence.
+The release stack uses a digest-pinned Java 21 container recipe, local Docker Compose, and GitHub Actions configuration. The [OpenAPI contract](docs/api/openapi.yaml) is maintained alongside the controllers. See [ROADMAP.md](ROADMAP.md) for release and publication status.
 
 ## 3.2 Architecture
 
@@ -2074,9 +2069,9 @@ Use response DTOs to prevent:
 
 ## 14.5 API Resources
 
-Phase 2 implements the service and engineer management routes in [README.md](README.md#management-endpoints). All profiles require authentication for operational APIs. The `local-management` profile allows local HTTP cookies and enforces loopback binding. Pagination is zero-based, with size 20 by default, a limit of 100, and ID sorting. Service PATCH preserves omitted properties and rejects explicit nulls. Errors use ProblemDetail.
+Phase 2 implements the service and engineer management routes in [development guide](docs/development.md#management-endpoints). All profiles require authentication for operational APIs. The `local-management` profile allows local HTTP cookies and enforces loopback binding. Pagination is zero-based, with size 20 by default, a limit of 100, and ID sorting. Service PATCH preserves omitted properties and rejects explicit nulls. Errors use ProblemDetail.
 
-Phase 4 adds incident details, filters, paginated timelines, lifecycle commands, and report retrieval and writes. Incident pages sort by creation time and ID descending. Timelines sort by creation time and ID ascending. Detail DTOs contain current service health and minimal engineer summaries. The authentication endpoints and account provisioning contracts are recorded in [README.md](README.md#authentication-endpoints). Writes reject missing trusted identity with 401 and insufficient authorization with 403. Expected lifecycle and duplicate-report conflicts use 409. See [README.md](README.md#incident-and-report-endpoints) for exact contracts.
+Phase 4 adds incident details, filters, paginated timelines, lifecycle commands, and report retrieval and writes. Incident pages sort by creation time and ID descending. Timelines sort by creation time and ID ascending. Detail DTOs contain current service health and minimal engineer summaries. The authentication endpoints and account provisioning contracts are recorded in [development guide](docs/development.md#authentication-endpoints). Writes reject missing trusted identity with 401 and insufficient authorization with 403. Expected lifecycle and duplicate-report conflicts use 409. See [development guide](docs/development.md#incident-and-report-endpoints) for exact contracts.
 
 ---
 
@@ -2180,7 +2175,7 @@ An in-memory JPA object graph alone does not prove mappings work.
 
 ## 15.8 Schema Evolution
 
-Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [README.md](README.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review. V5 indexes incidents for newest-first pagination. V6 adds authentication accounts, credential revisions, and the singleton guard row. Report content uses the existing PostgreSQL large-object mapping.
+Flyway owns schema changes and Hibernate validates mappings. V1 establishes the domain schema and V2 adds case-insensitive engineer email uniqueness. Existing databases require a verified, explicit adoption procedure in [development guide](docs/development.md#adopt-flyway-on-an-existing-database). V3 adds the persisted monitoring revision. V4 rejects legacy duplicate unresolved incidents and leaves them intact for operator review. V5 indexes incidents for newest-first pagination. V6 adds authentication accounts, credential revisions, and the singleton guard row. Report content uses the existing PostgreSQL large-object mapping.
 
 ---
 
@@ -2201,6 +2196,8 @@ Important principles:
 - Use environment variables for sensitive configuration, including `DB_PASSWORD`.
 
 The domain must not contain Spring Security or HTTP-specific code merely to enforce business invariants.
+
+Release Compose publishes HTTP on loopback, permits its local session cookie explicitly, and keeps PostgreSQL and demo endpoints private. Use the separate bootstrap overlay for first-time initialization. Keep verification project names, ports, and volumes separate from owner environments. [Release security](docs/release/security.md)
 
 ---
 
@@ -2358,7 +2355,7 @@ Use the verified Flyway adoption and duplicate-remediation procedure for existin
 
 See [ROADMAP.md](ROADMAP.md) for approved milestones, deliverables, and exit criteria.
 
-The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Phase 5 connected trusted identity to Spring Security and added account provisioning, revocable sessions, CSRF, and last-administrator protection. Its clean Java 21 build passed 101 tests. Phase 6 adds the void. dashboard for service health, incident operations, reports, engineer management, and account settings. The public shell and assets use a same-origin content security policy. Operational API calls still enforce session authentication, CSRF, and current roles. The protected monitoring status endpoint returns only whether scheduling is enabled. The clean Java 21 build passed 103 tests, and the packaged workflow was verified in Chromium against disposable PostgreSQL.
+The recovery baseline at `0dea8bb` contained five entities, four enums, three Spring Data repositories, and 33 passing tests (24 domain and nine PostgreSQL integration). Phase 1 ended with 34 passing tests after the lead attribution fix. Phase 2 added transactional service and engineer management, development-only management APIs, versioned Flyway migrations, Hibernate schema validation, and PostgreSQL Testcontainers. Its clean Java 21 build passed 51 tests against PostgreSQL 17. Phase 3 added opt-in monitoring, revision-checked results, atomic outage/recovery events, and database-enforced unresolved incident uniqueness. Its clean Java 21 build passed 74 tests. Phase 4 added paginated incident reads, immutable timelines, authorization-ready lifecycle mutations, and optional report APIs. Its clean Java 21 build passed 89 tests. Phase 5 connected trusted identity to Spring Security and added account provisioning, revocable sessions, CSRF, and last-administrator protection. Its clean Java 21 build passed 101 tests. Phase 6 adds the void. dashboard for service health, incident operations, reports, engineer management, and account settings. The public shell and assets use a same-origin content security policy. Operational API calls still enforce session authentication, CSRF, and current roles. The protected monitoring status endpoint returns only whether scheduling is enabled. The clean Java 21 build passed 103 tests, and the packaged workflow was verified in Chromium against disposable PostgreSQL. Phase 6.1 refined the frontend and extended packaged verification to Firefox. Phase 7.1 passed 104 Java tests and verified fresh bootstrap, real monitoring and persistent incident workflows in an isolated Compose stack. Phase 7.2 remains separately authorized. [Local release verification](docs/release/verification.md)
 
 ---
 
