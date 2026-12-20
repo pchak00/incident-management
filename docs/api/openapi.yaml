@@ -1,0 +1,1388 @@
+openapi: 3.1.0
+info:
+  title: void. API
+  version: 0.0.1-SNAPSHOT
+  description: Local incident management API. Use the same origin as the configured server. Sessions use HttpOnly,
+    SameSite=Lax cookies and expire after 30 minutes of inactivity by default. Secure cookies are the server default.
+    Cookie and CSRF header work together. See the README for local Compose behavior.
+servers:
+- url: http://127.0.0.1:8081
+  description: Local Compose default
+security:
+- sessionCookie: []
+paths:
+  /api/auth/csrf:
+    get:
+      tags:
+      - Session
+      summary: Acquire a CSRF token
+      description: Retain the session cookie. Send the returned token in its named header for each write. Fetch
+        another token after login or logout. If a revoked session returns 401, repeat the token GET after invalidation.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfToken'
+          headers:
+            Set-Cookie:
+              description: Session cookie may be issued, replaced or cleared as needed.
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getAuthCsrf
+  /api/auth/login:
+    post:
+      tags:
+      - Session
+      summary: Start a session
+      description: Send both fields in the form body. The pre-authentication cookie binds the CSRF token and the
+        session ID changes on success.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '204':
+          description: No content
+          headers:
+            Set-Cookie:
+              description: Session cookie may be issued, replaced or cleared as needed.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postAuthLogin
+  /api/auth/me:
+    get:
+      tags:
+      - Session
+      summary: Read current identity and roles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engineer'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getAuthMe
+  /api/auth/logout:
+    post:
+      tags:
+      - Session
+      summary: End the current session
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '204':
+          description: No content
+          headers:
+            Set-Cookie:
+              description: Session cookie may be issued, replaced or cleared as needed.
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postAuthLogout
+  /api/auth/change-password:
+    post:
+      tags:
+      - Session
+      summary: Change current password
+      description: Confirms the current password and revokes prior sessions on success.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postAuthChangePassword
+  /api/services:
+    get:
+      tags:
+      - Services
+      summary: List services
+      description: Requires ADMIN or RESPONDER.
+      parameters:
+      - &id001
+        $ref: '#/components/parameters/Page'
+      - &id002
+        $ref: '#/components/parameters/Size'
+      - &id003
+        $ref: '#/components/parameters/Sort'
+      - name: active
+        in: query
+        schema: &id013
+          type: boolean
+      - name: status
+        in: query
+        schema: &id014
+          type: string
+          enum:
+          - UNKNOWN
+          - HEALTHY
+          - FAILING
+          - UNHEALTHY
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicePage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getServices
+    post:
+      tags:
+      - Services
+      summary: Register a service
+      description: Requires ADMIN. New services are active with UNKNOWN health.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRegistration'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+          headers:
+            Location:
+              description: Relative API URI of the new resource.
+              schema:
+                type: string
+                format: uri-reference
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postServices
+  /api/services/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Services
+      summary: Read service
+      description: Requires ADMIN or RESPONDER.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getServicesById
+    patch:
+      tags:
+      - Services
+      summary: Update service configuration
+      description: Requires ADMIN. Omitted fields are unchanged. Explicit nulls are invalid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceUpdate'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: patchServicesById
+  /api/services/{id}/activate:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Services
+      summary: Activate service
+      description: Requires ADMIN.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postServicesByIdActivate
+  /api/services/{id}/deactivate:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Services
+      summary: Deactivate service
+      description: Requires ADMIN.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postServicesByIdDeactivate
+  /api/engineers:
+    get:
+      tags:
+      - Engineers
+      summary: List engineers
+      description: Requires ADMIN or RESPONDER.
+      parameters:
+      - *id001
+      - *id002
+      - *id003
+      - name: includeAccountStatus
+        in: query
+        description: Administrator requests can include accountProvisioned on each row.
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineerPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getEngineers
+    post:
+      tags:
+      - Engineers
+      summary: Register an engineer
+      description: Requires ADMIN. Registration lowercases and trims email and assigns no roles.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EngineerRegistration'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engineer'
+          headers:
+            Location:
+              description: Relative API URI of the new resource.
+              schema:
+                type: string
+                format: uri-reference
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postEngineers
+  /api/engineers/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Engineers
+      summary: Read engineer
+      description: Requires ADMIN or RESPONDER.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engineer'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getEngineersById
+  /api/engineers/{id}/roles:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    put:
+      tags:
+      - Engineers
+      summary: Replace roles
+      description: Requires ADMIN. An empty list removes all roles. The last provisioned administrator cannot lose
+        ADMIN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Roles'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engineer'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: putEngineersByIdRoles
+  /api/engineers/{id}/account:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Engineers
+      summary: Provision credentials
+      description: Requires ADMIN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Password'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '201':
+          description: Created
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postEngineersByIdAccount
+  /api/engineers/{id}/account/reset-password:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Engineers
+      summary: Reset credentials and revoke sessions
+      description: Requires ADMIN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Password'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postEngineersByIdAccountResetPassword
+  /api/incidents:
+    get:
+      tags:
+      - Incidents
+      summary: List incidents newest first
+      description: Requires ADMIN or RESPONDER.
+      parameters:
+      - *id001
+      - *id002
+      - name: status
+        in: query
+        schema: &id015
+          type: string
+          enum:
+          - OPEN
+          - ACKNOWLEDGED
+          - WORKING
+          - RESOLVED
+      - name: serviceId
+        in: query
+        schema: &id004
+          type: integer
+          format: int64
+          minimum: 1
+      - name: unresolvedOnly
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - name: leadEngineerId
+        in: query
+        schema: *id004
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getIncidents
+  /api/incidents/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Incidents
+      summary: Read incident
+      description: Requires ADMIN or RESPONDER.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getIncidentsById
+  /api/incidents/{id}/events:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Incidents
+      summary: List timeline events oldest first
+      description: Requires ADMIN or RESPONDER. System events have a null actor.
+      parameters:
+      - *id001
+      - *id002
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineEventPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getIncidentsByIdEvents
+  /api/incidents/{id}/acknowledge:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Incidents
+      summary: Acknowledge an OPEN incident
+      description: Requires ADMIN or RESPONDER.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postIncidentsByIdAcknowledge
+  /api/incidents/{id}/assign:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Incidents
+      summary: Assign a lead to an ACKNOWLEDGED incident
+      description: Requires ADMIN. The assignee requires ADMIN or RESPONDER.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadAssignment'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postIncidentsByIdAssign
+  /api/incidents/{id}/resolve:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Incidents
+      summary: Resolve a WORKING incident
+      description: Requires ADMIN or the assigned lead with a current response role. Service recovery is independent.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postIncidentsByIdResolve
+  /api/incidents/{id}/report:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Reports
+      summary: Read report
+      description: Requires ADMIN or RESPONDER.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getIncidentsByIdReport
+    post:
+      tags:
+      - Reports
+      summary: Create the optional incident report
+      description: Requires ADMIN or RESPONDER. Creation is available at any lifecycle stage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportContent'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          headers:
+            Location:
+              description: Relative API URI of the new resource.
+              schema:
+                type: string
+                format: uri-reference
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: postIncidentsByIdReport
+    put:
+      tags:
+      - Reports
+      summary: Edit report
+      description: Requires the original author to still have ADMIN or RESPONDER. Resolved incidents retain editable
+        reports.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportContent'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: putIncidentsByIdReport
+  /api/monitoring/status:
+    get:
+      tags:
+      - Monitoring
+      summary: Read scheduler configuration
+      description: Requires ADMIN or RESPONDER. The flag gives the operator configuration without listing destinations.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringStatus'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+      operationId: getMonitoringStatus
+  /actuator/health:
+    get:
+      tags:
+      - Monitoring
+      summary: Read application health
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json: &id005
+              schema:
+                $ref: '#/components/schemas/Health'
+            application/vnd.spring-boot.actuator.v3+json: *id005
+        '503':
+          description: At least one health indicator is down.
+          content:
+            application/json: &id006
+              schema:
+                $ref: '#/components/schemas/Health'
+            application/vnd.spring-boot.actuator.v3+json: *id006
+      operationId: getActuatorHealth
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-TOKEN
+      description: Use the name and value returned by GET /api/auth/csrf.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: *id004
+    Page:
+      name: page
+      in: query
+      description: Zero-based page index. Page times size must fit in a signed 32-bit offset.
+      schema:
+        type: integer
+        default: 0
+        minimum: 0
+    Size:
+      name: size
+      in: query
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum:
+        - id,asc
+        - id,desc
+        default: id,asc
+  responses:
+    Error400:
+      description: Malformed input or failed validation
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Error401:
+      description: Authentication required, invalid credentials, or a revoked session
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Error403:
+      description: 'Forbidden: role, ownership, origin or CSRF check failed'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Error404:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Error409:
+      description: Duplicate identity, provisioning conflict, lifecycle conflict, or last administrator protection
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Error500:
+      description: Unexpected error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    ProblemDetail:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - field
+            - message
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+    CsrfToken:
+      type: object
+      required:
+      - headerName
+      - token
+      properties:
+        headerName:
+          type: string
+          example: X-CSRF-TOKEN
+        token:
+          type: string
+    Login:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+      additionalProperties: false
+    PasswordChange:
+      type: object
+      required:
+      - currentPassword
+      - newPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+        newPassword: &id007
+          type: string
+          minLength: 12
+          format: password
+          writeOnly: true
+          description: At least 12 Unicode code points and at most 72 UTF-8 bytes.
+      additionalProperties: false
+    Password:
+      type: object
+      required:
+      - password
+      properties:
+        password: *id007
+      additionalProperties: false
+    Roles:
+      type: object
+      required:
+      - roles
+      properties:
+        roles: &id010
+          type: array
+          items:
+            type: string
+            enum:
+            - ADMIN
+            - RESPONDER
+      additionalProperties: false
+    EngineerRegistration:
+      type: object
+      required:
+      - engineerName
+      - engineerPosition
+      - email
+      properties:
+        engineerName: &id008
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        engineerPosition: *id008
+        email: &id009
+          type: string
+          format: email
+          maxLength: 255
+      additionalProperties: false
+    Engineer:
+      type: object
+      required:
+      - id
+      - engineerName
+      - engineerPosition
+      - email
+      - roles
+      properties:
+        id: *id004
+        engineerName: *id008
+        engineerPosition: *id008
+        email: *id009
+        roles: *id010
+        accountProvisioned:
+          type: boolean
+          description: Present only in administrator list results when includeAccountStatus is true.
+    EngineerSummary:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id: *id004
+        name:
+          type: string
+    ServiceRegistration:
+      type: object
+      required:
+      - serviceName
+      - serviceUrl
+      properties:
+        serviceName: *id008
+        serviceUrl: &id011
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+          format: uri
+          description: An absolute HTTP or HTTPS URL. Registration does not change the operator allowlist.
+        checkIntervalSeconds:
+          anyOf:
+          - type: integer
+            minimum: 1
+            maximum: 2147483647
+            default: 30
+          - type: 'null'
+      additionalProperties: false
+    ServiceUpdate:
+      type: object
+      properties:
+        serviceName: *id008
+        serviceUrl: *id011
+        checkIntervalSeconds: &id012
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      additionalProperties: false
+    Service:
+      type: object
+      required:
+      - id
+      - serviceName
+      - serviceUrl
+      - checkIntervalSeconds
+      - active
+      - status
+      - consecutiveFailures
+      properties:
+        id: *id004
+        serviceName: *id008
+        serviceUrl: *id011
+        checkIntervalSeconds: *id012
+        active: *id013
+        status: *id014
+        consecutiveFailures:
+          type: integer
+          minimum: 0
+    ServiceSummary:
+      type: object
+      required:
+      - id
+      - name
+      - healthStatus
+      properties:
+        id: *id004
+        name:
+          type: string
+        healthStatus: *id014
+    Incident:
+      type: object
+      required:
+      - id
+      - description
+      - status
+      - createdAt
+      - resolvedAt
+      - service
+      - acknowledgedBy
+      - leadEngineer
+      - reportAvailable
+      properties:
+        id: *id004
+        description:
+          type: string
+        status: *id015
+        createdAt: &id016
+          type: string
+          format: date-time
+        resolvedAt:
+          anyOf:
+          - *id016
+          - type: 'null'
+        service:
+          $ref: '#/components/schemas/ServiceSummary'
+        acknowledgedBy:
+          anyOf:
+          - $ref: '#/components/schemas/EngineerSummary'
+          - type: 'null'
+        leadEngineer:
+          anyOf:
+          - $ref: '#/components/schemas/EngineerSummary'
+          - type: 'null'
+        reportAvailable: *id013
+    TimelineEvent:
+      type: object
+      required:
+      - id
+      - type
+      - createdAt
+      - description
+      - origin
+      - actor
+      properties:
+        id: *id004
+        type:
+          type: string
+          enum:
+          - CREATED
+          - ACKNOWLEDGED
+          - LEAD_ASSIGNED
+          - SERVICE_RECOVERED
+          - SERVICE_UNHEALTHY
+          - RESOLVED
+        createdAt: *id016
+        description:
+          type: string
+        origin:
+          type: string
+          enum:
+          - SYSTEM
+          - HUMAN
+        actor:
+          anyOf:
+          - $ref: '#/components/schemas/EngineerSummary'
+          - type: 'null'
+    LeadAssignment:
+      type: object
+      required:
+      - assigneeId
+      properties:
+        assigneeId: *id004
+      additionalProperties: false
+    ReportContent:
+      type: object
+      required:
+      - content
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 20000
+          pattern: \S
+          description: Plain text.
+      additionalProperties: false
+    Report:
+      type: object
+      required:
+      - id
+      - incidentId
+      - content
+      - author
+      - createdAt
+      - updatedAt
+      properties:
+        id: *id004
+        incidentId: *id004
+        content:
+          type: string
+        author:
+          $ref: '#/components/schemas/EngineerSummary'
+        createdAt: *id016
+        updatedAt: *id016
+    MonitoringStatus:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled: *id013
+    Health:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          example: UP
+        groups:
+          type: array
+          items:
+            type: string
+    EngineerPage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Engineer'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    ServicePage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    IncidentPage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    TimelineEventPage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEvent'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
