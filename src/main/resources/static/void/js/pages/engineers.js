@@ -1,6 +1,6 @@
 import { query } from "../api.js";
-import { replace,
-  admin, button, checkPassword, dialog, el, field, heading, input, muted, pagination, passwordField, roleNames, table,
+import {
+  admin, button, checkPassword, dialog, el, field, heading, input, muted, pagination, passwordField, replace, roleNames, table,
 } from "../ui.js";
 
 function register(ctx) {
@@ -50,12 +50,18 @@ export function engineers(ctx) {
       if (isAdmin) columns.push("Actions");
       replace(view, table("Engineers", columns, data.items.map(engineer => {
         const row = [[engineer.engineerName, muted(engineer.engineerPosition)], engineer.email, roleNames(engineer.roles)];
-        if (isAdmin) row.push(el("div", { class: "actions" },
-          button("Roles", () => replaceRoles(ctx, engineer), "plain", { "aria-label": `Manage roles for ${engineer.engineerName}` }),
-          button("Provision", () => accountPassword(ctx, engineer, false), "plain",
-            { "aria-label": `Provision account for ${engineer.engineerName}` }),
-          button("Reset password", () => accountPassword(ctx, engineer, true), "plain",
-            { "aria-label": `Reset password for ${engineer.engineerName}` })));
+        if (isAdmin) {
+          const accountAction = engineer.accountProvisioned
+            ? button("Reset password", () => accountPassword(ctx, engineer, true), "plain",
+              { "aria-label": `Reset password for ${engineer.engineerName}` })
+            : engineer.accountProvisioned === false
+              ? button("Provision", () => accountPassword(ctx, engineer, false), "plain",
+                { "aria-label": `Provision account for ${engineer.engineerName}` })
+              : null;
+          row.push(el("div", { class: "actions" },
+            button("Roles", () => replaceRoles(ctx, engineer), "plain", { "aria-label": `Manage roles for ${engineer.engineerName}` }),
+            accountAction));
+        }
         return row;
       })), pagination(data, "engineers", next => { page = next; ctx.reload(); }));
     },

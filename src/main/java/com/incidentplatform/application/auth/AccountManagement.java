@@ -9,6 +9,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Set;
+
 @Component
 @Transactional
 public class AccountManagement {
@@ -25,6 +28,11 @@ public class AccountManagement {
         this.authorization = authorization;
         this.guard = guard;
         this.passwords = passwords;
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> provisionedEngineerIds(List<Long> engineerIds) {
+        return engineerIds.isEmpty() ? Set.of() : Set.copyOf(accounts.findProvisionedEngineerIds(engineerIds));
     }
 
     public void provision(long id, String password) {

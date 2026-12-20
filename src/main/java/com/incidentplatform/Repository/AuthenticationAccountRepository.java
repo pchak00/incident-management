@@ -29,6 +29,9 @@ public interface AuthenticationAccountRepository extends JpaRepository<Authentic
             """)
     boolean existsOtherAdministrator(@Param("id") long id);
 
+    @Query("select a.engineerId from AuthenticationAccount a where a.engineerId in :ids")
+    List<Long> findProvisionedEngineerIds(@Param("ids") List<Long> ids);
+
     interface SessionRole {
         long getRevision();
         EngineerRole getRole();

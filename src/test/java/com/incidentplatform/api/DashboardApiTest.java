@@ -1,6 +1,8 @@
 package com.incidentplatform.api;
 
+import com.incidentplatform.Entity.Engineer;
 import com.incidentplatform.Entity.EngineerRole;
+import com.incidentplatform.Repository.EngineerRepository;
 import com.incidentplatform.support.MockSessionLogin;
 import com.incidentplatform.support.PostgresTestConfiguration;
 import com.incidentplatform.support.TestAccounts;
@@ -12,6 +14,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -30,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DashboardApiTest {
     @Autowired MockMvc mvc;
     @Autowired TestAccounts.Fixtures accounts;
+    @Autowired EngineerRepository engineers;
 
     @Test
     void dashboardShellAndLocalAssetsArePublicUnderTheContentPolicy() throws Exception {
@@ -41,6 +47,34 @@ class DashboardApiTest {
         mvc.perform(get("/void/js/app.js")).andExpect(status().isOk());
         mvc.perform(get("/void/assets/favicon.svg")).andExpect(status().isOk());
         mvc.perform(get("/void/fonts/IBMPlexMono-Regular.woff2")).andExpect(status().isOk());
+    }
+
+    @Test
+    void onlyAdministratorsSeeProvisioningStatusInEngineerLists() throws Exception {
+        var administrator = accounts.create("Administrator", EngineerRole.ADMIN);
+        var responder = accounts.create("Responder", EngineerRole.RESPONDER);
+        var candidate = engineers.saveAndFlush(new Engineer("Candidate", "Engineer", "unprovisioned@example.org"));
+        var adminSession = MockSessionLogin.login(mvc, administrator);
+        var json = JsonMapper.builder().build();
+        var adminResponse = mvc.perform(get("/api/engineers").session(adminSession)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var rows = json.readTree(adminResponse).path("items").values();
+        assertThat(rows).anySatisfy(row -> {
+            assertThat(row.path("id").asLong()).isEqualTo(administrator.id());
+            assertThat(row.path("accountProvisioned").asBoolean()).isTrue();
+        }).anySatisfy(row -> {
+            assertThat(row.path("id").asLong()).isEqualTo(candidate.getId());
+            assertThat(row.path("accountProvisioned").isBoolean()).isTrue();
+            assertThat(row.path("accountProvisioned").asBoolean()).isFalse();
+        }).allSatisfy(row -> {
+            assertThat(row.has("passwordHash")).isFalse();
+            assertThat(row.has("credentialRevision")).isFalse();
+        });
+        var responderSession = MockSessionLogin.login(mvc, responder);
+        var responderResponse = mvc.perform(get("/api/engineers").session(responderSession)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(responderResponse).path("items").values()).isNotEmpty()
+                .allSatisfy(row -> assertThat(row.has("accountProvisioned")).isFalse());
     }
 
     @Test
