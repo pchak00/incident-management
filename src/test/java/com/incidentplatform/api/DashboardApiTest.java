@@ -56,7 +56,7 @@ class DashboardApiTest {
         var candidate = engineers.saveAndFlush(new Engineer("Candidate", "Engineer", "unprovisioned@example.org"));
         var adminSession = MockSessionLogin.login(mvc, administrator);
         var json = JsonMapper.builder().build();
-        var adminResponse = mvc.perform(get("/api/engineers").session(adminSession)).andExpect(status().isOk())
+        var adminResponse = mvc.perform(get("/api/engineers").param("includeAccountStatus", "true").session(adminSession)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         var rows = json.readTree(adminResponse).path("items").values();
         assertThat(rows).anySatisfy(row -> {
@@ -71,7 +71,7 @@ class DashboardApiTest {
             assertThat(row.has("credentialRevision")).isFalse();
         });
         var responderSession = MockSessionLogin.login(mvc, responder);
-        var responderResponse = mvc.perform(get("/api/engineers").session(responderSession)).andExpect(status().isOk())
+        var responderResponse = mvc.perform(get("/api/engineers").param("includeAccountStatus", "true").session(responderSession)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(responderResponse).path("items").values()).isNotEmpty()
                 .allSatisfy(row -> assertThat(row.has("accountProvisioned")).isFalse());

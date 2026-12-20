@@ -44,7 +44,7 @@ export function engineers(ctx) {
   return {
     node: el("div", {}, heading("Engineers", isAdmin ? button("+ New engineer", () => register(ctx), "primary") : null,
       "Response team and account access."), view),
-    load: read => read(query("/engineers", { size: 10, page })),
+    load: read => read(query("/engineers", { size: 10, page, includeAccountStatus: isAdmin ? true : null })),
     paint(data) {
       const columns = ["Engineer", "Email", "Roles"];
       if (isAdmin) columns.push("Actions");

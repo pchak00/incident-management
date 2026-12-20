@@ -53,9 +53,10 @@ class EngineerController {
     @GetMapping
     PageResponse<Response> list(@RequestParam(defaultValue = "0") @Min(0) int page,
                                 @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
-                                @RequestParam(defaultValue = "id,asc") String sort, Authentication actor) {
+                                @RequestParam(defaultValue = "id,asc") String sort,
+                                @RequestParam(defaultValue = "false") boolean includeAccountStatus, Authentication actor) {
         var results = engineers.list(PageResponse.request(page, size, sort));
-        if (actor.getAuthorities().stream().noneMatch(role -> role.getAuthority().equals("ROLE_ADMIN"))) {
+        if (!includeAccountStatus || actor.getAuthorities().stream().noneMatch(role -> role.getAuthority().equals("ROLE_ADMIN"))) {
             return PageResponse.from(results.map(Response::from));
         }
         var provisioned = accounts.provisionedEngineerIds(results.stream().map(EngineerManagement.Details::id).toList());
