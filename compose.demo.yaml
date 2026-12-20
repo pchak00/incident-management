@@ -4,7 +4,7 @@ services:
       INCIDENT_MONITORING_ENABLED: "true"
       INCIDENT_MONITORING_TRUSTEDINTERNALENDPOINTS_0: http://catalog.demo.test:8080/health
   demo:
-    image: void-demo:local
+    image: ${VOID_DEMO_IMAGE:-void-demo:local}
     build: ./deploy/demo
     read_only: true
     tmpfs: [/tmp]

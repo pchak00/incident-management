@@ -36,6 +36,4 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Build images and verify the persistent Compose workflow
-        run: python3 scripts/smoke-compose.py
-        env:
-          VOID_IMAGE: void:ci
+        run: python3 scripts/smoke-compose.py --startup-scripts

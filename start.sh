@@ -5,13 +5,13 @@ root=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$root/scripts/local-compose.sh"
 
 usage() {
-    printf '%s\n' 'Usage: ./start.sh [--build | --password]' \
+    printf '%s\n' 'Usage: ./start.sh [--build | --demo | --password]' \
         '  VOID_PORT, VOID_ADMIN_EMAIL and VOID_SECRETS_DIR override installation defaults.'
 }
 
 case ${1:-} in
     --help|-h) usage; exit ;;
-    ''|--build|--password) (( $# <= 1 )) || { usage >&2; exit 2; } ;;
+    ''|--build|--demo|--password) (( $# <= 1 )) || { usage >&2; exit 2; } ;;
     *) usage >&2; exit 2 ;;
 esac
 
@@ -131,7 +131,14 @@ case $status in
     *) fail 'Administrator setup could not be classified safely. Check the operator guide before retrying.' ;;
 esac
 
-compose "${up[@]}" "${build[@]}" --no-deps app ||
+overlays=()
+services=(app)
+demo_container=$(compose -f "$root/compose.demo.yaml" ps --all --quiet demo)
+if [[ ${1:-} == --demo || -n $demo_container ]]; then
+    overlays=(-f "$root/compose.demo.yaml")
+    services+=(demo)
+fi
+compose "${overlays[@]}" "${up[@]}" "${build[@]}" --no-deps "${services[@]}" ||
     fail "void. did not become healthy at http://127.0.0.1:$VOID_PORT. Check the Compose output or retry with a free VOID_PORT."
 printf '\nvoid. is running at http://127.0.0.1:%s\n' "$VOID_PORT"
 if [[ -f $admin_email_file ]]; then

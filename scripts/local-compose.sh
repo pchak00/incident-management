@@ -55,6 +55,8 @@ protected_file() {
 }
 
 compose() {
-    docker compose --project-directory "$root" --env-file /dev/null -p "$project" \
+    # Starting PostgreSQL alone must preserve a previously enabled demo container.
+    COMPOSE_REMOVE_ORPHANS=false COMPOSE_IGNORE_ORPHANS=true \
+        docker compose --project-directory "$root" --env-file /dev/null -p "$project" \
         -f "$root/compose.release.yaml" "$@"
 }
