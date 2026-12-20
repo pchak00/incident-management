@@ -210,7 +210,13 @@ class SecurityApiTest {
 
     private record SessionToken(MockHttpSession session, String header, String token) {
         MockHttpServletRequestBuilder apply(MockHttpServletRequestBuilder request) {
-            return request.session(session).header(header, token);
+            return request.session(session).header(header, token).with(servlet -> {
+                // Model the session cookie the client sends after obtaining the CSRF token.
+                servlet.setRequestedSessionId(session.getId());
+                servlet.setRequestedSessionIdFromCookie(true);
+                servlet.setRequestedSessionIdValid(true);
+                return servlet;
+            });
         }
 
         @Override
